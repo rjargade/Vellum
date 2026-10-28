@@ -1,0 +1,129 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  :root {
+    /* LIGHT MODE: GLASSMORPHISM */
+    --background: 220 33% 98%;
+    --foreground: 222 47% 11%;
+
+    --card: 0 0% 100% / 0.55;
+    --card-foreground: 222 47% 11%;
+
+    --popover: 0 0% 100% / 0.85;
+    --popover-foreground: 222 47% 11%;
+
+    --primary: 243 75% 59%;
+    --primary-foreground: 210 40% 98%;
+
+    --secondary: 210 40% 96.1%;
+    --secondary-foreground: 222 47% 11.2%;
+
+    --muted: 210 40% 96.1%;
+    --muted-foreground: 215.4 16.3% 46.9%;
+
+    --accent: 210 40% 96.1%;
+    --accent-foreground: 222 47% 11.2%;
+
+    --destructive: 0 84.2% 60.2%;
+    --destructive-foreground: 210 40% 98%;
+
+    --border: 214.3 31.8% 91.4% / 0.6;
+    --input: 214.3 31.8% 91.4%;
+    --ring: 243 75% 59%;
+
+    /* Semantic tokens - Light */
+    --semantic-expense: 347 77% 50%;
+    --semantic-expense-fg: 0 0% 100%;
+    --semantic-income: 160 84% 39%;
+    --semantic-income-fg: 0 0% 100%;
+    --semantic-lent: 38 92% 50%;
+    --semantic-lent-fg: 0 0% 100%;
+    --semantic-borrowed: 262 83% 58%;
+    --semantic-borrowed-fg: 0 0% 100%;
+  }
+
+  .dark {
+    /* DARK MODE: CLAYMORPHISM - deep muted navy/charcoal base (~#1B1D2A), never pure black */
+    --background: 233 22% 13.5%;
+    --foreground: 220 20% 94%;
+
+    --card: 233 21% 17%;
+    --card-foreground: 220 20% 96%;
+
+    --popover: 233 22% 16%;
+    --popover-foreground: 220 20% 96%;
+
+    --primary: 242 100% 86%; /* Pastel lavender */
+    --primary-foreground: 233 25% 15%;
+
+    --secondary: 233 18% 22%;
+    --secondary-foreground: 220 20% 92%;
+
+    --muted: 233 18% 20%;
+    --muted-foreground: 220 15% 65%;
+
+    --accent: 233 20% 24%;
+    --accent-foreground: 220 20% 95%;
+
+    --destructive: 0 90% 70%; /* Pastel coral */
+    --destructive-foreground: 233 25% 15%;
+
+    --border: 233 18% 23%;
+    --input: 233 20% 15%;
+    --ring: 242 100% 86%;
+
+    /* Semantic tokens - Dark (Pastel clay tones) */
+    --semantic-expense: 0 100% 74%; /* Pastel coral */
+    --semantic-expense-fg: 233 25% 15%;
+    --semantic-income: 135 68% 69%; /* Pastel mint */
+    --semantic-income-fg: 233 25% 15%;
+    --semantic-lent: 16 100% 76%; /* Pastel peach */
+    --semantic-lent-fg: 233 25% 15%;
+    --semantic-borrowed: 188 56% 71%; /* Pastel sky */
+    --semantic-borrowed-fg: 233 25% 15%;
+  }
+}
+
+@layer base {
+  * {
+    @apply border-border;
+  }
+  body {
+    @apply bg-background text-foreground min-h-screen antialiased selection:bg-primary/20;
+    font-feature-settings: "rlig" 1, "calt" 1;
+  }
+}
+
+/* Glassmorphism ambient blobs for Light theme */
+.light-backdrop-blobs {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 0;
+  overflow: hidden;
+  opacity: 0.65;
+}
+
+.dark .light-backdrop-blobs {
+  display: none;
+}
+
+/* Focus ring styles */
+:focus-visible {
+  outline: 2px solid hsl(var(--ring));
+  outline-offset: 2px;
+}
+
+/* Reduced motion preference */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  ::before,
+  ::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
