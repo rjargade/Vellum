@@ -43,24 +43,38 @@ export default function ReportsPage() {
   const loadReport = React.useCallback(async () => {
     try {
       setIsLoading(true);
-      const [repRes, accRes, catRes] = await Promise.all([
-        fetch(`/api/reports/monthly?month=${selectedMonth}`),
-        fetch("/api/accounts"),
-        fetch("/api/categories"),
-      ]);
+      const { localStore } = await import("@/lib/local-store");
+      const monthly = localStore.getMonthlyReport(selectedMonth);
+      const allTxs = localStore.getTransactions();
+      const monthTxs = allTxs.filter((t) => t.date.startsWith(selectedMonth));
 
-      if (repRes.ok) {
-        const d = await repRes.json();
-        setReportData(d);
-      }
-      if (accRes.ok) {
-        const d = await accRes.json();
-        setAccounts(d.accounts || []);
-      }
-      if (catRes.ok) {
-        const d = await catRes.json();
-        setCategories(d.categories || []);
-      }
+      const categoriesWithCount = monthly.categoryBreakdown.map((c) => ({
+        id: c.category,
+        name: c.category,
+        color: c.color,
+        count: monthTxs.filter((t) => t.categoryName === c.category).length,
+        amountFormatted: c.formattedAmount,
+        percentage: c.percentage,
+        changePercentage: null,
+      }));
+
+      setReportData({
+        totals: {
+          expenseFormatted: monthly.totalExpenseFormatted,
+          incomeFormatted: monthly.totalIncomeFormatted,
+          netSavingsFormatted: monthly.netSavingsFormatted,
+          expenseChangePercentage: null,
+        },
+        categories: categoriesWithCount,
+        topCategories: [...categoriesWithCount]
+          .sort((a, b) => b.percentage - a.percentage)
+          .slice(0, 3),
+        dailyBreakdown: monthly.dailySpend,
+        transactions: monthTxs,
+      });
+
+      setAccounts(localStore.getAccounts());
+      setCategories(localStore.getCategories());
     } catch (err) {
       console.error("Error loading report:", err);
     } finally {
@@ -122,7 +136,7 @@ export default function ReportsPage() {
   };
 
   return (
-    <AppNav onOpenQuickAdd={() => setQuickAddOpen(true)}>
+    <AppNav onOpenQuickAdd={() => setQuickAddOpen(true)} onDataChanged={loadReport}>
       <div className="container max-w-4xl py-6 sm:py-8 space-y-8 print:p-0">
         {/* Header */}
         <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 pb-2 print:hidden">

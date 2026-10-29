@@ -55,36 +55,72 @@ export default function DashboardPage() {
   const loadDashboardData = React.useCallback(async () => {
     try {
       setIsLoading(true);
+      const { localStore } = await import("@/lib/local-store");
+      const { rupeesToPaise, formatINR } = await import("@/lib/finance");
       const currentMonth = new Date().toISOString().slice(0, 7);
 
-      const [accRes, catRes, txRes, ledgerRes, reportRes] = await Promise.all([
-        fetch("/api/accounts"),
-        fetch("/api/categories"),
-        fetch("/api/transactions?limit=6"),
-        fetch("/api/ledger"),
-        fetch(`/api/reports/monthly?month=${currentMonth}`),
-      ]);
+      const rawAccounts = localStore.getAccounts();
+      const rawCategories = localStore.getCategories();
+      const allTxs = localStore.getTransactions();
+      const monthly = localStore.getMonthlyReport(currentMonth);
+      const peopleLedger = localStore.getPeopleLedger();
 
-      if (accRes.ok) {
-        const d = await accRes.json();
-        setAccounts(d.accounts || []);
-      }
-      if (catRes.ok) {
-        const d = await catRes.json();
-        setCategories(d.categories || []);
-      }
-      if (txRes.ok) {
-        const d = await txRes.json();
-        setRecentTransactions(d.transactions || []);
-      }
-      if (ledgerRes.ok) {
-        const d = await ledgerRes.json();
-        setLedgerData(d);
-      }
-      if (reportRes.ok) {
-        const d = await reportRes.json();
-        setReportData(d);
-      }
+      // Calculate live balances per account
+      const computedAccounts = rawAccounts.map((a) => {
+        let balPaise = rupeesToPaise(a.initialBalance);
+        for (const t of allTxs.filter((tx) => tx.accountId === a.id)) {
+          const amt = rupeesToPaise(t.amount);
+          if (t.type === "income" || t.type === "borrowed" || t.type === "repayment_received") {
+            balPaise += amt;
+          } else {
+            balPaise -= amt;
+          }
+        }
+        return {
+          ...a,
+          balancePaise: balPaise.toString(),
+        };
+      });
+
+      setAccounts(computedAccounts);
+      setCategories(rawCategories);
+      setRecentTransactions(allTxs.slice(0, 8));
+
+      setReportData({
+        totals: {
+          expenseFormatted: monthly.totalExpenseFormatted,
+          incomeFormatted: monthly.totalIncomeFormatted,
+          netSavingsFormatted: monthly.netSavingsFormatted,
+          expenseChangePercentage: null,
+        },
+        categories: monthly.categoryBreakdown.map((c) => ({
+          name: c.category,
+          amountNumeric: c.amount,
+          formattedAmount: c.formattedAmount,
+          percentage: c.percentage,
+          color: c.color,
+        })),
+        daily: monthly.dailySpend,
+      });
+
+      const totalLentPaise = peopleLedger.ledger.reduce((s, x) => s + x.totalLentPaise, 0);
+      const totalBorrowedPaise = peopleLedger.ledger.reduce((s, x) => s + x.totalBorrowedPaise, 0);
+
+      setLedgerData({
+        ledger: peopleLedger.ledger.map((l) => ({
+          person: l.person,
+          netBalancePaise: l.netBalancePaise.toString(),
+          netBalanceFormatted: l.formattedNetBalance,
+          totalLentFormatted: formatINR(l.totalLentPaise),
+          totalBorrowedFormatted: formatINR(l.totalBorrowedPaise),
+          status: l.status,
+        })),
+        summary: {
+          totalLentFormatted: formatINR(totalLentPaise),
+          totalBorrowedFormatted: formatINR(totalBorrowedPaise),
+          netBalanceFormatted: peopleLedger.overallFormatted,
+        },
+      });
     } catch (err) {
       console.error("Dashboard data load error:", err);
     } finally {
@@ -121,7 +157,7 @@ export default function DashboardPage() {
     })) || [];
 
   return (
-    <AppNav onOpenQuickAdd={() => setQuickAddOpen(true)}>
+    <AppNav onOpenQuickAdd={() => setQuickAddOpen(true)} onDataChanged={loadDashboardData}>
       <div className="container max-w-5xl py-6 sm:py-8 space-y-8">
         {/* Top Header */}
         <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">

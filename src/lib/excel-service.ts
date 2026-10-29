@@ -1,0 +1,376 @@
+import * as XLSX from "xlsx";
+import { formatINR, paiseToRupees, rupeesToPaise } from "./finance";
+
+export interface ExcelTransactionRow {
+  id: string;
+  date: string;
+  type: string;
+  category: string;
+  account: string;
+  amount: number; // in rupees
+  person?: string | null;
+  note?: string | null;
+  source?: string;
+  createdAt?: string;
+}
+
+export interface ExcelAccountRow {
+  name: string;
+  type: string;
+  balance: number;
+}
+
+export interface ExcelLedgerRow {
+  person: string;
+  totalLent: number;
+  totalBorrowed: number;
+  netBalance: number;
+  status: string;
+}
+
+export interface ExcelSummaryData {
+  totalIncome: number;
+  totalExpense: number;
+  netSavings: number;
+  totalLent: number;
+  totalBorrowed: number;
+  monthlyBreakdown?: Array<{ month: string; income: number; expense: number; net: number }>;
+  categoryBreakdown?: Array<{ category: string; amount: number; percentage: number }>;
+}
+
+/**
+ * Creates a comprehensive multi-tab Excel workbook from SpendWise data
+ */
+export function createSpendWiseWorkbook(data: {
+  transactions: ExcelTransactionRow[];
+  accounts: ExcelAccountRow[];
+  ledger: ExcelLedgerRow[];
+  summary: ExcelSummaryData;
+}): XLSX.WorkBook {
+  const wb = XLSX.utils.book_new();
+
+  // ----------------------------------------------------
+  // 1. Summary Sheet
+  // ----------------------------------------------------
+  const summaryRows: any[][] = [
+    ["SPENDWISE FINANCIAL OVERVIEW & TOTALS"],
+    ["Generated on:", new Date().toLocaleString()],
+    [],
+    ["METRIC", "AMOUNT (INR)"],
+    ["Total Income", data.summary.totalIncome],
+    ["Total Expenses", data.summary.totalExpense],
+    ["Net Savings", data.summary.netSavings],
+    ["Total Lent to Others (Receivable)", data.summary.totalLent],
+    ["Total Borrowed from Others (Payable)", data.summary.totalBorrowed],
+    [],
+  ];
+
+  // Category breakdown table
+  if (data.summary.categoryBreakdown && data.summary.categoryBreakdown.length > 0) {
+    summaryRows.push(["CATEGORY BREAKDOWN"]);
+    summaryRows.push(["Category", "Total Spent (INR)", "Share (%)"]);
+    data.summary.categoryBreakdown.forEach((cat) => {
+      summaryRows.push([cat.category, cat.amount, `${cat.percentage.toFixed(1)}%`]);
+    });
+    summaryRows.push([]);
+  }
+
+  // Monthly breakdown table
+  if (data.summary.monthlyBreakdown && data.summary.monthlyBreakdown.length > 0) {
+    summaryRows.push(["MONTHLY PERFORMANCE"]);
+    summaryRows.push(["Month", "Income (INR)", "Expense (INR)", "Net (INR)"]);
+    data.summary.monthlyBreakdown.forEach((m) => {
+      summaryRows.push([m.month, m.income, m.expense, m.net]);
+    });
+  }
+
+  const summarySheet = XLSX.utils.aoa_to_sheet(summaryRows);
+  summarySheet["!cols"] = [{ wch: 35 }, { wch: 22 }, { wch: 15 }, { wch: 15 }];
+  XLSX.utils.book_append_sheet(wb, summarySheet, "Summary & Totals");
+
+  // ----------------------------------------------------
+  // 2. Transactions Sheet
+  // ----------------------------------------------------
+  const txHeaders = [
+    "ID",
+    "Date",
+    "Type",
+    "Category",
+    "Account",
+    "Amount (INR)",
+    "Person / Debt Entity",
+    "Notes / Description",
+    "Source",
+    "Logged At",
+  ];
+
+  const txRows = data.transactions.map((t) => [
+    t.id,
+    t.date ? new Date(t.date).toLocaleDateString() : "",
+    t.type.toUpperCase(),
+    t.category || "Uncategorized",
+    t.account || "Default",
+    t.amount,
+    t.person || "",
+    t.note || "",
+    t.source || "manual",
+    t.createdAt || new Date().toISOString(),
+  ]);
+
+  const txSheet = XLSX.utils.aoa_to_sheet([txHeaders, ...txRows]);
+  txSheet["!cols"] = [
+    { wch: 16 },
+    { wch: 14 },
+    { wch: 16 },
+    { wch: 20 },
+    { wch: 18 },
+    { wch: 16 },
+    { wch: 22 },
+    { wch: 32 },
+    { wch: 14 },
+    { wch: 24 },
+  ];
+  XLSX.utils.book_append_sheet(wb, txSheet, "Transactions");
+
+  // ----------------------------------------------------
+  // 3. People Ledger Sheet
+  // ----------------------------------------------------
+  const ledgerHeaders = [
+    "Person Name",
+    "Total Lent (INR)",
+    "Total Borrowed (INR)",
+    "Net Balance (INR)",
+    "Settlement Status",
+  ];
+
+  const ledgerRows = data.ledger.map((l) => [
+    l.person,
+    l.totalLent,
+    l.totalBorrowed,
+    l.netBalance,
+    l.status,
+  ]);
+
+  const ledgerSheet = XLSX.utils.aoa_to_sheet([ledgerHeaders, ...ledgerRows]);
+  ledgerSheet["!cols"] = [
+    { wch: 26 },
+    { wch: 18 },
+    { wch: 20 },
+    { wch: 18 },
+    { wch: 26 },
+  ];
+  XLSX.utils.book_append_sheet(wb, ledgerSheet, "People Ledger");
+
+  // ----------------------------------------------------
+  // 4. Accounts Sheet
+  // ----------------------------------------------------
+  const accHeaders = ["Account Name", "Account Type", "Current Balance (INR)"];
+  const accRows = data.accounts.map((a) => [a.name, a.type.toUpperCase(), a.balance]);
+
+  const accSheet = XLSX.utils.aoa_to_sheet([accHeaders, ...accRows]);
+  accSheet["!cols"] = [{ wch: 24 }, { wch: 18 }, { wch: 22 }];
+  XLSX.utils.book_append_sheet(wb, accSheet, "Accounts");
+
+  return wb;
+}
+
+/**
+ * Converts a workbook to an ArrayBuffer for file saving or writing
+ */
+export function workbookToArrayBuffer(wb: XLSX.WorkBook): ArrayBuffer {
+  return XLSX.write(wb, { bookType: "xlsx", type: "array" });
+}
+
+/**
+ * Triggers a direct browser file download of the workbook
+ */
+export function downloadWorkbook(wb: XLSX.WorkBook, fileName = "SpendWise_Financials.xlsx") {
+  if (typeof window === "undefined") return;
+  XLSX.writeFile(wb, fileName);
+}
+
+// ----------------------------------------------------
+// Browser File System Access API (Direct Local File Auto-Save)
+// ----------------------------------------------------
+
+const DB_NAME = "spendwise_excel_db";
+const STORE_NAME = "file_handles";
+const HANDLE_KEY = "linked_excel_file_handle";
+
+/**
+ * Open IndexedDB to store/retrieve the FileSystemFileHandle
+ */
+function openHandleDb(): Promise<IDBDatabase> {
+  return new Promise((resolve, reject) => {
+    if (typeof window === "undefined" || !window.indexedDB) {
+      return reject(new Error("IndexedDB not supported"));
+    }
+    const request = window.indexedDB.open(DB_NAME, 1);
+    request.onupgradeneeded = () => {
+      const db = request.result;
+      if (!db.objectStoreNames.contains(STORE_NAME)) {
+        db.createObjectStore(STORE_NAME);
+      }
+    };
+    request.onsuccess = () => resolve(request.result);
+    request.onerror = () => reject(request.error);
+  });
+}
+
+/**
+ * Stores a linked FileSystemFileHandle in IndexedDB
+ */
+export async function storeLinkedFileHandle(handle: FileSystemFileHandle): Promise<void> {
+  const db = await openHandleDb();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(STORE_NAME, "readwrite");
+    const store = tx.objectStore(STORE_NAME);
+    const req = store.put(handle, HANDLE_KEY);
+    req.onsuccess = () => resolve();
+    req.onerror = () => reject(req.error);
+  });
+}
+
+/**
+ * Retrieves the stored FileSystemFileHandle from IndexedDB
+ */
+export async function getLinkedFileHandle(): Promise<FileSystemFileHandle | null> {
+  try {
+    const db = await openHandleDb();
+    return new Promise((resolve, reject) => {
+      const tx = db.transaction(STORE_NAME, "readonly");
+      const store = tx.objectStore(STORE_NAME);
+      const req = store.get(HANDLE_KEY);
+      req.onsuccess = () => resolve(req.result || null);
+      req.onerror = () => reject(req.error);
+    });
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Clears the stored FileSystemFileHandle
+ */
+export async function clearLinkedFileHandle(): Promise<void> {
+  try {
+    const db = await openHandleDb();
+    return new Promise((resolve, reject) => {
+      const tx = db.transaction(STORE_NAME, "readwrite");
+      const store = tx.objectStore(STORE_NAME);
+      const req = store.delete(HANDLE_KEY);
+      req.onsuccess = () => resolve();
+      req.onerror = () => reject(req.error);
+    });
+  } catch {
+    // Ignore error
+  }
+}
+
+/**
+ * Requests the user to pick an existing Excel file or create a new one to link
+ */
+export async function pickOrLinkExcelFile(): Promise<FileSystemFileHandle | null> {
+  if (typeof window === "undefined" || !(window as any).showSaveFilePicker) {
+    throw new Error("File System Access API is not supported in this browser. You can still download and import Excel files freely!");
+  }
+
+  try {
+    const handle: FileSystemFileHandle = await (window as any).showSaveFilePicker({
+      suggestedName: "SpendWise_Expenses.xlsx",
+      types: [
+        {
+          description: "Microsoft Excel Workbook (*.xlsx)",
+          accept: {
+            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": [".xlsx"],
+          },
+        },
+      ],
+    });
+
+    await storeLinkedFileHandle(handle);
+    return handle;
+  } catch (err: any) {
+    if (err.name === "AbortError") {
+      return null;
+    }
+    throw err;
+  }
+}
+
+/**
+ * Writes workbook data directly into the linked Excel file on the user's disk
+ */
+export async function saveToLinkedExcelFile(
+  handle: FileSystemFileHandle,
+  wb: XLSX.WorkBook
+): Promise<boolean> {
+  try {
+    // Verify permission
+    const opts = { mode: "readwrite" as const };
+    if ((handle as any).queryPermission && (await (handle as any).queryPermission(opts)) !== "granted") {
+      const perm = await (handle as any).requestPermission(opts);
+      if (perm !== "granted") return false;
+    }
+
+    const buffer = workbookToArrayBuffer(wb);
+    const writable = await (handle as any).createWritable();
+    await writable.write(buffer);
+    await writable.close();
+    return true;
+  } catch (err) {
+    console.warn("[Excel Auto-Save] Failed to write directly to linked file:", err);
+    return false;
+  }
+}
+
+/**
+ * Parses an uploaded Excel file back into structured transactions and accounts
+ */
+export function parseExcelWorkbook(fileBuffer: ArrayBuffer): {
+  transactions: ExcelTransactionRow[];
+  accounts: ExcelAccountRow[];
+} {
+  const wb = XLSX.read(fileBuffer, { type: "array" });
+
+  const transactions: ExcelTransactionRow[] = [];
+  const accounts: ExcelAccountRow[] = [];
+
+  // Parse Transactions sheet
+  const txSheet = wb.Sheets["Transactions"];
+  if (txSheet) {
+    const rawTxRows: any[] = XLSX.utils.sheet_to_json(txSheet);
+    rawTxRows.forEach((row, idx) => {
+      const amountVal = parseFloat(row["Amount (INR)"] || row["Amount"] || "0");
+      if (amountVal > 0) {
+        transactions.push({
+          id: row["ID"] || `imported-${Date.now()}-${idx}`,
+          date: row["Date"] ? new Date(row["Date"]).toISOString() : new Date().toISOString(),
+          type: (row["Type"] || "expense").toLowerCase(),
+          category: row["Category"] || "General",
+          account: row["Account"] || "Primary Account",
+          amount: amountVal,
+          person: row["Person / Debt Entity"] || row["Person"] || null,
+          note: row["Notes / Description"] || row["Notes"] || null,
+          source: row["Source"] || "excel_import",
+          createdAt: row["Logged At"] || new Date().toISOString(),
+        });
+      }
+    });
+  }
+
+  // Parse Accounts sheet
+  const accSheet = wb.Sheets["Accounts"];
+  if (accSheet) {
+    const rawAccRows: any[] = XLSX.utils.sheet_to_json(accSheet);
+    rawAccRows.forEach((row) => {
+      accounts.push({
+        name: row["Account Name"] || row["Name"] || "Account",
+        type: (row["Account Type"] || row["Type"] || "bank").toLowerCase(),
+        balance: parseFloat(row["Current Balance (INR)"] || row["Balance"] || "0"),
+      });
+    });
+  }
+
+  return { transactions, accounts };
+}

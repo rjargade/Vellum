@@ -249,6 +249,26 @@ export function calculatePeopleLedger(
  * - Category required only for expense and income.
  * - Amount must be strictly positive.
  */
+/**
+ * Helper alias: converts rupees to BigInt paise
+ */
+export const rupeesToPaise = toPaise;
+
+/**
+ * Helper alias: converts BigInt paise to number or string in rupees
+ */
+export function paiseToRupees(paise: bigint | number | string): number {
+  const p = BigInt(paise);
+  return Number(p) / 100;
+}
+
+/**
+ * Checks if a transaction type is a people debt ledger transaction
+ */
+export function isPeopleTx(type: TransactionType): boolean {
+  return ["lent", "borrowed", "repayment_received", "repayment_made"].includes(type);
+}
+
 export function validateTransactionRules(data: {
   type: TransactionType;
   person?: string | null;
@@ -260,14 +280,9 @@ export function validateTransactionRules(data: {
     return { valid: false, error: "Transaction amount must be greater than zero." };
   }
 
-  const isPeopleTx = [
-    "lent",
-    "borrowed",
-    "repayment_received",
-    "repayment_made",
-  ].includes(data.type);
+  const isPeople = isPeopleTx(data.type);
 
-  if (isPeopleTx) {
+  if (isPeople) {
     if (!data.person || !data.person.trim()) {
       return {
         valid: false,

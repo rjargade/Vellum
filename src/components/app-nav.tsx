@@ -3,18 +3,21 @@
 import * as React from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { signOut } from "next-auth/react";
 import {
   LayoutDashboard,
   Receipt,
   PieChart,
   Settings,
   Plus,
-  LogOut,
+  FileSpreadsheet,
+  Download,
+  FolderSync,
   Sparkles,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { ThemeToggle } from "@/components/ui/theme-toggle";
+import { ExcelHubModal } from "./excel-hub-modal";
+import { localStore } from "@/lib/local-store";
 
 interface AppNavProps {
   user?: {
@@ -23,6 +26,7 @@ interface AppNavProps {
     image?: string | null;
   };
   onOpenQuickAdd?: () => void;
+  onDataChanged?: () => void;
   children: React.ReactNode;
 }
 
@@ -33,14 +37,33 @@ const NAV_ITEMS = [
   { href: "/settings", label: "Settings", icon: Settings },
 ];
 
-export function AppNav({ user, onOpenQuickAdd, children }: AppNavProps) {
+export function AppNav({ user, onOpenQuickAdd, onDataChanged, children }: AppNavProps) {
   const pathname = usePathname();
+  const [excelModalOpen, setExcelModalOpen] = React.useState(false);
+  const [linkedFile, setLinkedFile] = React.useState<string | null>(null);
+  const [profileName, setProfileName] = React.useState("My Ledger");
+
+  React.useEffect(() => {
+    localStore.getLinkedExcelFileName().then(setLinkedFile);
+    const profile = localStore.getUserProfile();
+    if (profile?.name) setProfileName(profile.name);
+  }, [excelModalOpen]);
 
   return (
     <div className="min-h-screen flex flex-col md:flex-row pb-20 md:pb-0">
+      {/* Excel Hub Modal */}
+      <ExcelHubModal
+        open={excelModalOpen}
+        onClose={() => {
+          setExcelModalOpen(false);
+          localStore.getLinkedExcelFileName().then(setLinkedFile);
+        }}
+        onDataChanged={onDataChanged}
+      />
+
       {/* Desktop Sidebar */}
       <aside className="hidden md:flex flex-col justify-between w-64 lg:w-72 shrink-0 border-r border-border/40 p-6 bg-white/40 dark:bg-[#161824]/80 backdrop-blur-xl">
-        <div className="space-y-8">
+        <div className="space-y-6">
           {/* Logo */}
           <Link href="/dashboard" className="flex items-center gap-2.5 font-bold text-xl tracking-tight">
             <div className="w-10 h-10 rounded-2xl bg-primary text-primary-foreground flex items-center justify-center font-extrabold text-lg shadow-sm">
@@ -49,10 +72,35 @@ export function AppNav({ user, onOpenQuickAdd, children }: AppNavProps) {
             <div className="flex flex-col">
               <span className="leading-tight">SpendWise</span>
               <span className="text-[10px] uppercase tracking-wider text-muted-foreground font-semibold">
-                Privacy First
+                Excel &bull; Local First
               </span>
             </div>
           </Link>
+
+          {/* Excel Auto-Sync Indicator Button */}
+          <button
+            type="button"
+            onClick={() => setExcelModalOpen(true)}
+            className="w-full p-3 rounded-2xl border border-border/60 bg-background/50 hover:bg-black/5 dark:hover:bg-white/5 transition-all text-left flex items-center justify-between group"
+          >
+            <div className="flex items-center gap-2.5 min-w-0">
+              <div className="w-7 h-7 rounded-xl bg-emerald-500/15 text-emerald-500 flex items-center justify-center shrink-0">
+                <FileSpreadsheet className="w-4 h-4" />
+              </div>
+              <div className="min-w-0">
+                <div className="flex items-center gap-1.5">
+                  <span className="text-xs font-bold text-foreground">Excel Sync</span>
+                  {linkedFile && (
+                    <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
+                  )}
+                </div>
+                <p className="text-[10px] text-muted-foreground truncate">
+                  {linkedFile ? linkedFile : "Click to link or export"}
+                </p>
+              </div>
+            </div>
+            <FolderSync className="w-3.5 h-3.5 text-muted-foreground group-hover:text-primary transition-colors shrink-0" />
+          </button>
 
           {/* Quick Add Button */}
           {onOpenQuickAdd && (
@@ -98,36 +146,26 @@ export function AppNav({ user, onOpenQuickAdd, children }: AppNavProps) {
 
           <div className="flex items-center justify-between pt-2">
             <div className="flex items-center gap-2.5 min-w-0">
-              {user?.image ? (
-                // eslint-disable-next-line @next/next/no-img-element
-                <img
-                  src={user.image}
-                  alt={user.name || "User"}
-                  className="w-8 h-8 rounded-full border border-border/50 shrink-0 object-cover"
-                />
-              ) : (
-                <div className="w-8 h-8 rounded-full bg-primary/20 text-primary flex items-center justify-center text-xs font-bold shrink-0">
-                  {user?.name ? user.name[0].toUpperCase() : "U"}
-                </div>
-              )}
+              <div className="w-8 h-8 rounded-full bg-primary/20 text-primary flex items-center justify-center text-xs font-bold shrink-0">
+                {profileName[0]?.toUpperCase() || "S"}
+              </div>
               <div className="min-w-0 flex flex-col">
                 <span className="text-xs font-semibold truncate text-foreground">
-                  {user?.name || "Account"}
+                  {profileName}
                 </span>
                 <span className="text-[10px] text-muted-foreground truncate">
-                  {user?.email || ""}
+                  Local-First User
                 </span>
               </div>
             </div>
 
             <button
               type="button"
-              onClick={() => signOut({ callbackUrl: "/login" })}
-              title="Sign Out"
-              aria-label="Sign out"
-              className="p-2 rounded-xl text-muted-foreground hover:text-destructive hover:bg-destructive/10 transition-colors"
+              onClick={() => localStore.exportToExcel()}
+              title="Download Excel File (.xlsx)"
+              className="p-2 rounded-xl text-muted-foreground hover:text-emerald-500 hover:bg-emerald-500/10 transition-colors"
             >
-              <LogOut className="w-4 h-4" />
+              <Download className="w-4 h-4" />
             </button>
           </div>
         </div>
@@ -166,16 +204,14 @@ export function AppNav({ user, onOpenQuickAdd, children }: AppNavProps) {
           )}
         >
           <Receipt className="w-5 h-5 mb-0.5" />
-          <span>Passbook</span>
+          <span>Activity</span>
         </Link>
 
-        {/* Center Floating Plus on Mobile */}
         {onOpenQuickAdd && (
           <button
             type="button"
             onClick={onOpenQuickAdd}
-            aria-label="Add transaction"
-            className="w-12 h-12 -mt-5 rounded-full bg-primary text-primary-foreground flex items-center justify-center shadow-lg dark:shadow-clay-card active:scale-95 transition-transform"
+            className="-mt-5 w-12 h-12 rounded-full bg-primary text-primary-foreground flex items-center justify-center shadow-lg dark:shadow-clay-btn active:scale-95 transition-transform"
           >
             <Plus className="w-6 h-6 stroke-[2.5]" />
           </button>
@@ -194,18 +230,14 @@ export function AppNav({ user, onOpenQuickAdd, children }: AppNavProps) {
           <span>Reports</span>
         </Link>
 
-        <Link
-          href="/settings"
-          className={cn(
-            "flex flex-col items-center justify-center py-1 px-3 text-[10px] font-semibold transition-colors",
-            pathname === "/settings"
-              ? "text-primary"
-              : "text-muted-foreground hover:text-foreground"
-          )}
+        <button
+          type="button"
+          onClick={() => setExcelModalOpen(true)}
+          className="flex flex-col items-center justify-center py-1 px-3 text-[10px] font-semibold text-emerald-500 hover:text-emerald-600 transition-colors"
         >
-          <Settings className="w-5 h-5 mb-0.5" />
-          <span>Settings</span>
-        </Link>
+          <FileSpreadsheet className="w-5 h-5 mb-0.5" />
+          <span>Excel</span>
+        </button>
       </nav>
     </div>
   );

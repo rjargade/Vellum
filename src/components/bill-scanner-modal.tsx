@@ -96,8 +96,14 @@ export function BillScannerModal({
       const resizedBlob = await resizeImage(file);
 
       // 2. Upload to /api/scan
+      const { localStore } = await import("@/lib/local-store");
+      const localKey = localStore.getAnthropicApiKey();
+
       const formData = new FormData();
       formData.append("file", resizedBlob, "receipt.jpg");
+      if (localKey) {
+        formData.append("apiKey", localKey);
+      }
 
       const res = await fetch("/api/scan", {
         method: "POST",

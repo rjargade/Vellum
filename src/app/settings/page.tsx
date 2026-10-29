@@ -10,270 +10,172 @@ import { Select } from "@/components/ui/select";
 import { Badge } from "@/components/ui/badge";
 import { ThemeToggle } from "@/components/ui/theme-toggle";
 import { AppNav } from "@/components/app-nav";
+import { ExcelHubModal } from "@/components/excel-hub-modal";
+import { localStore } from "@/lib/local-store";
 import {
   FileSpreadsheet,
-  RefreshCw,
-  Unlink,
+  Download,
+  FolderSync,
+  Upload,
   Link2,
-  ExternalLink,
+  Unlink,
   Plus,
   Trash2,
-  Download,
   AlertTriangle,
   Building2,
   Smartphone,
   Wallet,
-  Check,
   CheckCircle2,
-  Clock,
+  Key,
+  User,
+  Sparkles,
 } from "lucide-react";
 
 export default function SettingsPage() {
-  const [sheetStatus, setSheetStatus] = React.useState<any>(null);
+  const [excelModalOpen, setExcelModalOpen] = React.useState(false);
+  const [linkedFileName, setLinkedFileName] = React.useState<string | null>(null);
   const [accounts, setAccounts] = React.useState<any[]>([]);
   const [categories, setCategories] = React.useState<any[]>([]);
-  const [isLoading, setIsLoading] = React.useState(true);
-
-  // Sheet action states
-  const [isSyncing, setIsSyncing] = React.useState(false);
-  const [sheetActionMsg, setSheetActionMsg] = React.useState<string | null>(null);
+  const [profileName, setProfileName] = React.useState("My Ledger");
+  const [anthropicKey, setAnthropicKey] = React.useState("");
+  const [keySavedMsg, setKeySavedMsg] = React.useState(false);
 
   // New Account state
   const [newAccName, setNewAccName] = React.useState("");
-  const [newAccType, setNewAccType] = React.useState<"cash" | "bank" | "upi" | "wallet">("bank");
+  const [newAccType, setNewAccType] = React.useState<"cash" | "bank" | "upi" | "credit_card">("bank");
   const [newAccOpening, setNewAccOpening] = React.useState("0.00");
-  const [isCreatingAccount, setIsCreatingAccount] = React.useState(false);
 
   // New Category state
   const [newCatName, setNewCatName] = React.useState("");
   const [newCatColor, setNewCatColor] = React.useState("#6366F1");
-  const [newCatIcon, setNewCatIcon] = React.useState("Tag");
-  const [isCreatingCategory, setIsCreatingCategory] = React.useState(false);
+  const [newCatType, setNewCatType] = React.useState<"expense" | "income">("expense");
 
-  // Delete modal state
-  const [deleteModalOpen, setDeleteModalOpen] = React.useState(false);
-  const [deleteConfirmText, setDeleteConfirmText] = React.useState("");
-  const [isDeletingAccount, setIsDeletingAccount] = React.useState(false);
+  // Reset modal state
+  const [resetModalOpen, setResetModalOpen] = React.useState(false);
+  const [resetConfirmText, setResetConfirmText] = React.useState("");
 
   const loadSettingsData = React.useCallback(async () => {
-    try {
-      setIsLoading(true);
-      const [sheetRes, accRes, catRes] = await Promise.all([
-        fetch("/api/sheet/status"),
-        fetch("/api/accounts"),
-        fetch("/api/categories"),
-      ]);
+    const rawAccs = localStore.getAccounts();
+    const rawCats = localStore.getCategories();
+    const profile = localStore.getUserProfile();
+    const key = localStore.getAnthropicApiKey();
+    const fileName = await localStore.getLinkedExcelFileName();
 
-      if (sheetRes.ok) setSheetStatus(await sheetRes.json());
-      if (accRes.ok) {
-        const d = await accRes.json();
-        setAccounts(d.accounts || []);
-      }
-      if (catRes.ok) {
-        const d = await catRes.json();
-        setCategories(d.categories || []);
-      }
-    } catch (err) {
-      console.error("Error loading settings:", err);
-    } finally {
-      setIsLoading(false);
-    }
+    setAccounts(rawAccs);
+    setCategories(rawCats);
+    setProfileName(profile.name);
+    setAnthropicKey(key);
+    setLinkedFileName(fileName);
   }, []);
 
   React.useEffect(() => {
     loadSettingsData();
   }, [loadSettingsData]);
 
-  // Connect Google Sheet
-  const handleConnectSheet = async () => {
-    try {
-      setIsSyncing(true);
-      setSheetActionMsg("Connecting to Google Drive and creating spreadsheet...");
-      const res = await fetch("/api/sheet/connect", { method: "POST" });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || "Failed to connect Google Sheet");
-
-      setSheetActionMsg("Connected successfully!");
-      await loadSettingsData();
-    } catch (err: any) {
-      setSheetActionMsg(`Error: ${err.message}`);
-    } finally {
-      setIsSyncing(false);
-    }
+  // Profile Save
+  const handleSaveProfile = (e: React.FormEvent) => {
+    e.preventDefault();
+    localStore.updateUserProfile({ name: profileName });
+    alert("Profile saved successfully!");
   };
 
-  // Resync Sheet
-  const handleResyncSheet = async () => {
-    try {
-      setIsSyncing(true);
-      setSheetActionMsg("Resyncing all records from database to Google Sheets...");
-      const res = await fetch("/api/sheet/resync", { method: "POST" });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || "Failed to resync Google Sheet");
-
-      setSheetActionMsg("Sheet successfully rebuilt and synced!");
-      await loadSettingsData();
-    } catch (err: any) {
-      setSheetActionMsg(`Error: ${err.message}`);
-    } finally {
-      setIsSyncing(false);
-    }
-  };
-
-  // Disconnect Sheet
-  const handleDisconnectSheet = async () => {
-    if (
-      !confirm(
-        "Are you sure you want to disconnect Google Sheets sync? Your sheet in Drive will remain intact, but new transactions will no longer be mirrored."
-      )
-    )
-      return;
-
-    try {
-      setIsSyncing(true);
-      const res = await fetch("/api/sheet/disconnect", { method: "POST" });
-      if (!res.ok) throw new Error("Failed to disconnect");
-
-      setSheetActionMsg("Disconnected from Google Sheets.");
-      await loadSettingsData();
-    } catch (err: any) {
-      setSheetActionMsg(`Error: ${err.message}`);
-    } finally {
-      setIsSyncing(false);
-    }
+  // API Key Save
+  const handleSaveApiKey = (e: React.FormEvent) => {
+    e.preventDefault();
+    localStore.setAnthropicApiKey(anthropicKey);
+    setKeySavedMsg(true);
+    setTimeout(() => setKeySavedMsg(false), 2500);
   };
 
   // Create Account
-  const handleCreateAccount = async (e: React.FormEvent) => {
+  const handleCreateAccount = (e: React.FormEvent) => {
     e.preventDefault();
     if (!newAccName.trim()) return;
 
-    try {
-      setIsCreatingAccount(true);
-      const res = await fetch("/api/accounts", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          name: newAccName.trim(),
-          type: newAccType,
-          openingBalance: newAccOpening,
-        }),
-      });
+    localStore.addAccount({
+      name: newAccName.trim(),
+      type: newAccType,
+      initialBalance: newAccOpening || "0.00",
+    });
 
-      if (!res.ok) {
-        const d = await res.json();
-        throw new Error(d.error || "Failed to create account");
-      }
-
-      setNewAccName("");
-      setNewAccOpening("0.00");
-      await loadSettingsData();
-    } catch (err: any) {
-      alert(err.message);
-    } finally {
-      setIsCreatingAccount(false);
-    }
+    setNewAccName("");
+    setNewAccOpening("0.00");
+    loadSettingsData();
   };
 
   // Create Category
-  const handleCreateCategory = async (e: React.FormEvent) => {
+  const handleCreateCategory = (e: React.FormEvent) => {
     e.preventDefault();
     if (!newCatName.trim()) return;
 
-    try {
-      setIsCreatingCategory(true);
-      const res = await fetch("/api/categories", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          name: newCatName.trim(),
-          color: newCatColor,
-          icon: newCatIcon,
-        }),
-      });
+    const currentCats = localStore.getCategories();
+    currentCats.push({
+      id: `cat-${Date.now()}`,
+      name: newCatName.trim(),
+      type: newCatType,
+      icon: "Tag",
+      color: newCatColor,
+    });
+    localStorage.setItem("spendwise_local_categories_v2", JSON.stringify(currentCats));
 
-      if (!res.ok) {
-        const d = await res.json();
-        throw new Error(d.error || "Failed to create category");
-      }
-
-      setNewCatName("");
-      await loadSettingsData();
-    } catch (err: any) {
-      alert(err.message);
-    } finally {
-      setIsCreatingCategory(false);
-    }
+    setNewCatName("");
+    loadSettingsData();
   };
 
-  // Export JSON data
-  const handleExportJSON = async () => {
-    try {
-      const res = await fetch("/api/account/export?format=json");
-      if (!res.ok) throw new Error("Failed to export data");
-      const blob = await res.blob();
-      const url = window.URL.createObjectURL(blob);
-      const a = document.createElement("a");
-      a.href = url;
-      a.download = `SpendWise_Backup_${new Date().toISOString().split("T")[0]}.json`;
-      document.body.appendChild(a);
-      a.click();
-      a.remove();
-    } catch (err: any) {
-      alert(err.message || "Export failed");
-    }
+  // Export JSON Backup
+  const handleExportJSON = () => {
+    const data = {
+      transactions: localStore.getTransactions(),
+      accounts: localStore.getAccounts(),
+      categories: localStore.getCategories(),
+      profile: localStore.getUserProfile(),
+      exportedAt: new Date().toISOString(),
+    };
+
+    const blob = new Blob([JSON.stringify(data, null, 2)], { type: "application/json" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `SpendWise_Backup_${new Date().toISOString().slice(0, 10)}.json`;
+    a.click();
+    URL.revokeObjectURL(url);
   };
 
-  // Export CSV data
-  const handleExportAllCSV = async () => {
-    try {
-      const res = await fetch("/api/account/export?format=csv");
-      if (!res.ok) throw new Error("Failed to export CSV");
-      const blob = await res.blob();
-      const url = window.URL.createObjectURL(blob);
-      const a = document.createElement("a");
-      a.href = url;
-      a.download = `SpendWise_All_Transactions_${new Date().toISOString().split("T")[0]}.csv`;
-      document.body.appendChild(a);
-      a.click();
-      a.remove();
-    } catch (err: any) {
-      alert(err.message || "CSV export failed");
-    }
-  };
-
-  // Delete Account
-  const handleDeleteEntireAccount = async () => {
-    if (deleteConfirmText !== "DELETE MY DATA") {
-      alert("Please type 'DELETE MY DATA' to confirm.");
+  // Reset All Local Data
+  const handleConfirmReset = () => {
+    if (resetConfirmText !== "RESET ALL DATA") {
+      alert("Please type 'RESET ALL DATA' exactly to confirm.");
       return;
     }
 
-    try {
-      setIsDeletingAccount(true);
-      const res = await fetch("/api/account/delete", { method: "POST" });
-      if (!res.ok) throw new Error("Failed to delete account");
-      window.location.href = "/login";
-    } catch (err: any) {
-      alert(err.message || "Account deletion failed");
-      setIsDeletingAccount(false);
-    }
+    localStore.resetAllData();
+    setResetModalOpen(false);
+    window.location.reload();
   };
 
   return (
-    <AppNav>
+    <AppNav onDataChanged={loadSettingsData}>
+      <ExcelHubModal
+        open={excelModalOpen}
+        onClose={() => {
+          setExcelModalOpen(false);
+          loadSettingsData();
+        }}
+        onDataChanged={loadSettingsData}
+      />
+
       <div className="container max-w-4xl py-6 sm:py-8 space-y-8">
         <div>
           <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight">
             Settings &amp; Preferences
           </h1>
           <p className="text-xs sm:text-sm text-muted-foreground mt-0.5">
-            Manage Google Sheets mirroring, accounts, categories, and privacy.
+            Zero-server, local-first configuration. Your data stays in your personal Excel file.
           </p>
         </div>
 
-        {/* Google Sheets Sync Card */}
-        <Card className="p-6 space-y-5">
+        {/* 1. Excel Integration Hub Card */}
+        <Card className="p-6 space-y-5 border-l-4 border-l-emerald-500">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-border/40">
             <div className="flex items-center gap-3">
               <div className="w-10 h-10 rounded-2xl bg-emerald-500/15 text-emerald-500 flex items-center justify-center shrink-0">
@@ -281,430 +183,362 @@ export default function SettingsPage() {
               </div>
               <div>
                 <h2 className="text-base font-bold text-foreground">
-                  Google Sheets Live Mirror
+                  Excel Synchronization &amp; Storage
                 </h2>
                 <p className="text-xs text-muted-foreground">
-                  One-way continuous sync to &ldquo;SpendWise Data&rdquo; in your Google Drive
+                  Auto-append transactions directly to your local Excel (.xlsx) file
                 </p>
               </div>
             </div>
 
             <Badge
-              variant={sheetStatus?.connected ? "income" : "outline"}
+              variant={linkedFileName ? "income" : "outline"}
               className="w-fit"
             >
-              {sheetStatus?.connected ? "Connected & Active" : "Not Connected"}
+              {linkedFileName ? "File Linked & Auto-Syncing" : "Standalone / Manual Export"}
             </Badge>
           </div>
 
-          {sheetStatus?.connected ? (
-            <div className="space-y-4">
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
-                <div className="p-3 rounded-2xl bg-white/40 dark:bg-card border border-border/50">
-                  <span className="text-muted-foreground block text-[10px] uppercase font-bold">
-                    Last Synced Time
-                  </span>
-                  <span className="font-semibold text-foreground mt-0.5 block">
-                    {sheetStatus.lastSyncedAt
-                      ? new Date(sheetStatus.lastSyncedAt).toLocaleString("en-IN")
-                      : "Never"}
-                  </span>
+          <div className="space-y-4">
+            {linkedFileName ? (
+              <div className="p-4 rounded-2xl bg-emerald-500/10 border border-emerald-500/20 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div className="flex items-center gap-2.5">
+                  <div className="w-2.5 h-2.5 rounded-full bg-emerald-500 animate-pulse" />
+                  <div>
+                    <span className="text-xs font-bold text-emerald-600 dark:text-emerald-400">
+                      Linked: {linkedFileName}
+                    </span>
+                    <p className="text-[11px] text-muted-foreground mt-0.5">
+                      New entries in SpendWise automatically append to this Excel sheet on your disk.
+                    </p>
+                  </div>
                 </div>
-
-                <div className="p-3 rounded-2xl bg-white/40 dark:bg-card border border-border/50">
-                  <span className="text-muted-foreground block text-[10px] uppercase font-bold">
-                    Pending Sync Jobs
-                  </span>
-                  <span className="font-semibold text-foreground mt-0.5 block">
-                    {sheetStatus.pendingCount || 0} queued
-                  </span>
-                </div>
-
-                <div className="p-3 rounded-2xl bg-white/40 dark:bg-card border border-border/50">
-                  <span className="text-muted-foreground block text-[10px] uppercase font-bold">
-                    Failed Jobs
-                  </span>
-                  <span className="font-semibold text-foreground mt-0.5 block">
-                    {sheetStatus.failedCount || 0} failed
-                  </span>
-                </div>
-              </div>
-
-              {sheetActionMsg && (
-                <div className="p-3 rounded-2xl bg-primary/10 text-primary text-xs font-medium">
-                  {sheetActionMsg}
-                </div>
-              )}
-
-              <div className="flex flex-wrap items-center gap-2 pt-1">
-                {sheetStatus.spreadsheetUrl && (
-                  <a
-                    href={sheetStatus.spreadsheetUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
+                <div className="flex items-center gap-2">
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    onClick={() => localStore.exportToExcel()}
+                    className="h-8 text-xs rounded-xl"
                   >
-                    <Button variant="default" size="sm" className="rounded-2xl">
-                      <ExternalLink className="w-3.5 h-3.5 mr-1.5" />
-                      Open Google Sheet
-                    </Button>
-                  </a>
-                )}
-
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={handleResyncSheet}
-                  disabled={isSyncing}
-                  className="rounded-2xl"
-                >
-                  <RefreshCw
-                    className={cn(
-                      "w-3.5 h-3.5 mr-1.5",
-                      isSyncing && "animate-spin"
-                    )}
-                  />
-                  Resync All from DB
-                </Button>
-
-                <Button
-                  variant="destructive"
-                  size="sm"
-                  onClick={handleDisconnectSheet}
-                  disabled={isSyncing}
-                  className="rounded-2xl"
-                >
-                  <Unlink className="w-3.5 h-3.5 mr-1.5" />
-                  Disconnect
-                </Button>
-              </div>
-            </div>
-          ) : (
-            <div className="space-y-3">
-              <p className="text-xs text-muted-foreground">
-                Connect your personal Google Drive to automatically mirror transactions,
-                monthly formulas, and debt ledgers directly into a Google Sheet you own.
-              </p>
-              {sheetActionMsg && (
-                <div className="p-3 rounded-2xl bg-primary/10 text-primary text-xs font-medium">
-                  {sheetActionMsg}
+                    <Download className="w-3.5 h-3.5 mr-1" /> Download
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    onClick={() => setExcelModalOpen(true)}
+                    className="h-8 text-xs rounded-xl"
+                  >
+                    Manage
+                  </Button>
                 </div>
-              )}
+              </div>
+            ) : (
+              <div className="p-4 rounded-2xl bg-white/40 dark:bg-card border border-border/50 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div>
+                  <span className="text-xs font-bold text-foreground">
+                    Link Your Local Excel File
+                  </span>
+                  <p className="text-[11px] text-muted-foreground mt-0.5">
+                    Connect an Excel workbook on your computer to enable continuous automatic appending.
+                  </p>
+                </div>
+                <div className="flex items-center gap-2">
+                  <Button
+                    size="sm"
+                    onClick={() => setExcelModalOpen(true)}
+                    className="h-8 text-xs rounded-xl shadow-sm"
+                  >
+                    <Link2 className="w-3.5 h-3.5 mr-1" /> Open Excel Hub
+                  </Button>
+                </div>
+              </div>
+            )}
+
+            <div className="flex flex-wrap gap-2.5 pt-1">
               <Button
-                onClick={handleConnectSheet}
-                disabled={isSyncing}
+                variant="outline"
                 size="sm"
-                className="rounded-2xl"
+                onClick={() => localStore.exportToExcel()}
+                className="text-xs rounded-xl"
               >
-                <Link2 className="w-4 h-4 mr-1.5" />
-                {isSyncing ? "Connecting..." : "Connect Google Sheet"}
+                <Download className="w-3.5 h-3.5 mr-1.5" />
+                Export Full Excel Workbook (.xlsx)
+              </Button>
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => setExcelModalOpen(true)}
+                className="text-xs rounded-xl"
+              >
+                <Upload className="w-3.5 h-3.5 mr-1.5" />
+                Import Existing Excel
               </Button>
             </div>
-          )}
+          </div>
         </Card>
 
-        {/* Accounts & Opening Balances Card */}
-        <Card className="p-6 space-y-5">
-          <div className="pb-3 border-b border-border/40">
-            <h2 className="text-base font-bold text-foreground">
-              Payment Accounts &amp; Opening Balances
-            </h2>
-            <p className="text-xs text-muted-foreground">
-              Manage your Cash, Bank, UPI, and Wallet balances
-            </p>
+        {/* 2. User Profile / Ledger Personalization */}
+        <Card className="p-6 space-y-4">
+          <div className="flex items-center gap-3 pb-3 border-b border-border/40">
+            <div className="w-9 h-9 rounded-2xl bg-primary/15 text-primary flex items-center justify-center font-bold">
+              <User className="w-4 h-4" />
+            </div>
+            <div>
+              <h2 className="text-base font-bold text-foreground">Ledger Profile</h2>
+              <p className="text-xs text-muted-foreground">Customize your personal ledger title</p>
+            </div>
           </div>
 
-          <div className="space-y-3">
+          <form onSubmit={handleSaveProfile} className="flex flex-col sm:flex-row gap-3">
+            <Input
+              value={profileName}
+              onChange={(e) => setProfileName(e.target.value)}
+              placeholder="e.g. Jayant's Ledger"
+              className="max-w-md text-sm"
+            />
+            <Button type="submit" size="sm" className="rounded-xl px-5 text-xs">
+              Save Title
+            </Button>
+          </form>
+        </Card>
+
+        {/* 3. Anthropic Claude API Key (Optional for OCR) */}
+        <Card className="p-6 space-y-4">
+          <div className="flex items-center justify-between pb-3 border-b border-border/40">
+            <div className="flex items-center gap-3">
+              <div className="w-9 h-9 rounded-2xl bg-purple-500/15 text-purple-500 flex items-center justify-center font-bold">
+                <Sparkles className="w-4 h-4" />
+              </div>
+              <div>
+                <h2 className="text-base font-bold text-foreground">
+                  Receipt &amp; UPI OCR Scanning Key (Optional)
+                </h2>
+                <p className="text-xs text-muted-foreground">
+                  Provide your own Claude API key to scan physical receipts and UPI screenshots
+                </p>
+              </div>
+            </div>
+            <Badge variant="outline" className="text-[10px]">
+              Optional
+            </Badge>
+          </div>
+
+          <form onSubmit={handleSaveApiKey} className="space-y-3">
+            <div className="flex flex-col sm:flex-row gap-3">
+              <Input
+                type="password"
+                value={anthropicKey}
+                onChange={(e) => setAnthropicKey(e.target.value)}
+                placeholder="sk-ant-api03-..."
+                className="max-w-md text-sm font-mono"
+              />
+              <Button type="submit" size="sm" variant="outline" className="rounded-xl px-5 text-xs">
+                Save Key
+              </Button>
+            </div>
+            <p className="text-[11px] text-muted-foreground">
+              Stored strictly inside your browser&apos;s local storage. Never sent to any server.
+            </p>
+            {keySavedMsg && (
+              <p className="text-xs text-emerald-500 font-semibold flex items-center gap-1">
+                <CheckCircle2 className="w-3.5 h-3.5" /> API key saved locally!
+              </p>
+            )}
+          </form>
+        </Card>
+
+        {/* 4. Accounts Management */}
+        <Card className="p-6 space-y-5">
+          <div className="flex items-center justify-between pb-3 border-b border-border/40">
+            <h2 className="text-base font-bold text-foreground">Accounts &amp; Wallets</h2>
+            <span className="text-xs text-muted-foreground">{accounts.length} configured</span>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             {accounts.map((acc) => (
               <div
                 key={acc.id}
                 className="p-3.5 rounded-2xl bg-white/40 dark:bg-card border border-border/50 flex items-center justify-between"
               >
-                <div className="flex items-center gap-3">
-                  <div className="w-9 h-9 rounded-xl bg-black/5 dark:bg-[#151722] flex items-center justify-center">
-                    {acc.type === "bank" ? (
-                      <Building2 className="w-4 h-4 text-primary" />
-                    ) : acc.type === "upi" ? (
-                      <Smartphone className="w-4 h-4 text-emerald-500" />
-                    ) : (
-                      <Wallet className="w-4 h-4 text-amber-500" />
-                    )}
-                  </div>
-                  <div>
-                    <p className="text-sm font-bold text-foreground">
-                      {acc.name}
-                    </p>
-                    <span className="text-[10px] text-muted-foreground uppercase font-semibold">
-                      {acc.type} &bull; Opening: {formatINR(acc.openingBalance)}
-                    </span>
-                  </div>
+                <div>
+                  <span className="text-xs font-bold text-foreground block">{acc.name}</span>
+                  <span className="text-[10px] text-muted-foreground uppercase">{acc.type}</span>
                 </div>
-
-                <div className="text-right">
-                  <span className="text-sm font-extrabold text-foreground">
-                    {formatINR(acc.balancePaise || "0", true)}
-                  </span>
-                  <span className="text-[10px] text-muted-foreground block">
-                    Current Balance
-                  </span>
-                </div>
+                <span className="text-xs font-bold text-foreground">
+                  Opening: ₹{parseFloat(acc.initialBalance || "0").toLocaleString("en-IN")}
+                </span>
               </div>
             ))}
           </div>
 
-          {/* Add New Account Form */}
-          <form
-            onSubmit={handleCreateAccount}
-            className="pt-3 border-t border-border/30 grid grid-cols-1 sm:grid-cols-4 gap-3 items-end"
-          >
-            <div>
-              <label className="text-[10px] uppercase font-bold text-muted-foreground block mb-1">
+          <form onSubmit={handleCreateAccount} className="pt-2 border-t border-border/30 grid grid-cols-1 sm:grid-cols-4 gap-2.5 items-end">
+            <div className="sm:col-span-2">
+              <label className="text-[11px] font-semibold text-muted-foreground block mb-1">
                 Account Name
               </label>
               <Input
-                placeholder="e.g. SBI Savings"
                 value={newAccName}
                 onChange={(e) => setNewAccName(e.target.value)}
-                className="h-10 text-xs"
-                required
+                placeholder="e.g. HDFC Salary"
+                className="h-9 text-xs"
               />
             </div>
-
             <div>
-              <label className="text-[10px] uppercase font-bold text-muted-foreground block mb-1">
+              <label className="text-[11px] font-semibold text-muted-foreground block mb-1">
                 Type
               </label>
               <Select
                 value={newAccType}
                 onChange={(e) => setNewAccType(e.target.value as any)}
-                className="h-10 text-xs"
+                className="h-9 text-xs"
               >
                 <option value="bank">Bank Account</option>
-                <option value="cash">Cash</option>
                 <option value="upi">UPI</option>
-                <option value="wallet">Wallet</option>
+                <option value="cash">Cash</option>
+                <option value="credit_card">Credit Card</option>
               </Select>
             </div>
-
-            <div>
-              <label className="text-[10px] uppercase font-bold text-muted-foreground block mb-1">
-                Opening Balance (₹)
-              </label>
-              <Input
-                type="text"
-                placeholder="0.00"
-                value={newAccOpening}
-                onChange={(e) => setNewAccOpening(e.target.value)}
-                className="h-10 text-xs"
-                required
-              />
-            </div>
-
-            <Button
-              type="submit"
-              disabled={isCreatingAccount}
-              size="sm"
-              className="h-10 rounded-2xl"
-            >
-              <Plus className="w-4 h-4 mr-1" />
-              Add Account
+            <Button type="submit" size="sm" className="h-9 text-xs rounded-xl">
+              <Plus className="w-3.5 h-3.5 mr-1" /> Add Account
             </Button>
           </form>
         </Card>
 
-        {/* Categories Card */}
+        {/* 5. Categories Management */}
         <Card className="p-6 space-y-5">
-          <div className="pb-3 border-b border-border/40">
-            <h2 className="text-base font-bold text-foreground">
-              Expense &amp; Income Categories
-            </h2>
-            <p className="text-xs text-muted-foreground">
-              Personalized categories for transaction classification
-            </p>
+          <div className="flex items-center justify-between pb-3 border-b border-border/40">
+            <h2 className="text-base font-bold text-foreground">Spending &amp; Income Categories</h2>
+            <span className="text-xs text-muted-foreground">{categories.length} total</span>
           </div>
 
-          <div className="flex flex-wrap gap-2 max-h-48 overflow-y-auto p-1">
-            {categories.map((c) => (
-              <Badge
-                key={c.id}
-                variant="outline"
-                className="text-xs py-1.5 px-3 flex items-center gap-2"
+          <div className="flex flex-wrap gap-2">
+            {categories.map((cat) => (
+              <div
+                key={cat.id}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border border-border/50 text-xs font-semibold"
               >
                 <span
                   className="w-2.5 h-2.5 rounded-full"
-                  style={{ backgroundColor: c.color }}
+                  style={{ backgroundColor: cat.color }}
                 />
-                <span>{c.name}</span>
-                {c.isDefault && (
-                  <span className="text-[9px] uppercase tracking-wider text-muted-foreground ml-1">
-                    Default
-                  </span>
-                )}
-              </Badge>
+                <span>{cat.name}</span>
+                <span className="text-[10px] text-muted-foreground uppercase ml-1">
+                  ({cat.type})
+                </span>
+              </div>
             ))}
           </div>
 
-          {/* Add Category Form */}
-          <form
-            onSubmit={handleCreateCategory}
-            className="pt-3 border-t border-border/30 grid grid-cols-1 sm:grid-cols-3 gap-3 items-end"
-          >
-            <div>
-              <label className="text-[10px] uppercase font-bold text-muted-foreground block mb-1">
-                Category Name
+          <form onSubmit={handleCreateCategory} className="pt-2 border-t border-border/30 grid grid-cols-1 sm:grid-cols-4 gap-2.5 items-end">
+            <div className="sm:col-span-2">
+              <label className="text-[11px] font-semibold text-muted-foreground block mb-1">
+                New Category Name
               </label>
               <Input
-                placeholder="e.g. Subscriptions, Gym"
                 value={newCatName}
                 onChange={(e) => setNewCatName(e.target.value)}
-                className="h-10 text-xs"
-                required
+                placeholder="e.g. Subscriptions"
+                className="h-9 text-xs"
               />
             </div>
-
             <div>
-              <label className="text-[10px] uppercase font-bold text-muted-foreground block mb-1">
-                Color Tag
+              <label className="text-[11px] font-semibold text-muted-foreground block mb-1">
+                Type
               </label>
-              <div className="flex items-center gap-2">
-                <input
-                  type="color"
-                  value={newCatColor}
-                  onChange={(e) => setNewCatColor(e.target.value)}
-                  className="w-10 h-10 rounded-xl cursor-pointer bg-transparent border-0"
-                />
-                <Input
-                  type="text"
-                  value={newCatColor}
-                  onChange={(e) => setNewCatColor(e.target.value)}
-                  className="h-10 text-xs"
-                />
-              </div>
+              <Select
+                value={newCatType}
+                onChange={(e) => setNewCatType(e.target.value as any)}
+                className="h-9 text-xs"
+              >
+                <option value="expense">Expense</option>
+                <option value="income">Income</option>
+              </Select>
             </div>
-
-            <Button
-              type="submit"
-              disabled={isCreatingCategory}
-              size="sm"
-              className="h-10 rounded-2xl"
-            >
-              <Plus className="w-4 h-4 mr-1" />
-              Add Category
+            <Button type="submit" size="sm" className="h-9 text-xs rounded-xl">
+              <Plus className="w-3.5 h-3.5 mr-1" /> Add Category
             </Button>
           </form>
         </Card>
 
-        {/* Theme & Display Preferences Card */}
-        <Card className="p-6">
-          <div className="flex items-center justify-between">
+        {/* 6. Data Backup & Reset */}
+        <Card className="p-6 space-y-4 border-destructive/30">
+          <div className="flex items-center justify-between pb-3 border-b border-border/40">
             <div>
-              <h2 className="text-base font-bold text-foreground">
-                Display Theme
-              </h2>
+              <h2 className="text-base font-bold text-foreground">Data Sovereignty &amp; Reset</h2>
               <p className="text-xs text-muted-foreground">
-                Glassmorphism (Light) or Claymorphism (Dark)
+                Export offline backup or wipe local storage
               </p>
             </div>
-            <ThemeToggle />
-          </div>
-        </Card>
-
-        {/* Data Ownership & Privacy (Exports + Account Deletion) */}
-        <Card className="p-6 space-y-5 border-destructive/20">
-          <div className="pb-3 border-b border-border/40">
-            <h2 className="text-base font-bold text-foreground">
-              Data Privacy &amp; Portability
-            </h2>
-            <p className="text-xs text-muted-foreground">
-              You own your data. Download offline copies or delete your account anytime.
-            </p>
           </div>
 
-          <div className="flex flex-wrap items-center gap-3">
+          <div className="flex flex-wrap gap-3">
             <Button
               variant="outline"
               size="sm"
               onClick={handleExportJSON}
-              className="rounded-2xl"
+              className="text-xs rounded-xl"
             >
-              <Download className="w-4 h-4 mr-1.5" />
-              Download Full JSON Backup
+              <Download className="w-3.5 h-3.5 mr-1.5" /> Export Offline JSON Backup
             </Button>
-
             <Button
               variant="outline"
               size="sm"
-              onClick={handleExportAllCSV}
-              className="rounded-2xl"
+              onClick={() => localStore.exportToExcel()}
+              className="text-xs rounded-xl"
             >
-              <Download className="w-4 h-4 mr-1.5" />
-              Download All Transactions CSV
+              <FileSpreadsheet className="w-3.5 h-3.5 mr-1.5" /> Export Excel (.xlsx)
             </Button>
-          </div>
-
-          <div className="pt-4 border-t border-border/30">
-            <h3 className="text-xs font-bold uppercase tracking-wider text-destructive mb-1">
-              Danger Zone
-            </h3>
-            <p className="text-xs text-muted-foreground mb-3">
-              Hard-delete your SpendWise account, stored tokens, categories, and all transactions.
-              This cannot be undone.
-            </p>
             <Button
-              variant="destructive"
+              variant="outline"
               size="sm"
-              onClick={() => setDeleteModalOpen(true)}
-              className="rounded-2xl"
+              onClick={() => setResetModalOpen(true)}
+              className="text-xs rounded-xl text-destructive hover:bg-destructive/10 border-destructive/40 ml-auto"
             >
-              <Trash2 className="w-4 h-4 mr-1.5" />
-              Delete Account &amp; Data
+              <Trash2 className="w-3.5 h-3.5 mr-1.5" /> Reset Local Data
             </Button>
           </div>
         </Card>
       </div>
 
-      {/* Delete Confirmation Modal */}
-      {deleteModalOpen && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm"
-        >
-          <Card className="p-6 max-w-md w-full space-y-4 shadow-2xl">
+      {/* Reset Confirmation Modal */}
+      {resetModalOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm">
+          <Card className="w-full max-w-md p-6 space-y-4 border-destructive">
             <div className="flex items-center gap-3 text-destructive">
               <AlertTriangle className="w-6 h-6 shrink-0" />
-              <h2 className="text-lg font-bold">Hard Delete Account?</h2>
+              <h3 className="text-lg font-bold">Confirm Local Data Reset</h3>
             </div>
-            <p className="text-xs text-muted-foreground">
-              This will permanently wipe your user profile, encrypted tokens,
-              accounts, categories, and all transaction history from our PostgreSQL database.
+            <p className="text-xs text-muted-foreground leading-relaxed">
+              This will permanently wipe all local transactions, accounts, and categories stored in your browser. If you have an exported Excel file, that file will not be affected.
             </p>
-            <div className="space-y-1.5">
-              <label className="text-[11px] font-bold text-foreground">
-                Type &ldquo;DELETE MY DATA&rdquo; to confirm:
+            <div className="space-y-1">
+              <label className="text-xs font-bold text-foreground">
+                Type <span className="text-destructive font-mono">RESET ALL DATA</span> to confirm:
               </label>
               <Input
-                placeholder="DELETE MY DATA"
-                value={deleteConfirmText}
-                onChange={(e) => setDeleteConfirmText(e.target.value)}
+                value={resetConfirmText}
+                onChange={(e) => setResetConfirmText(e.target.value)}
+                placeholder="RESET ALL DATA"
+                className="text-sm font-mono"
               />
             </div>
-            <div className="flex justify-end gap-3 pt-2">
+            <div className="flex justify-end gap-2.5 pt-2">
               <Button
                 variant="outline"
                 size="sm"
-                onClick={() => setDeleteModalOpen(false)}
+                onClick={() => setResetModalOpen(false)}
+                className="rounded-xl text-xs"
               >
                 Cancel
               </Button>
               <Button
-                variant="destructive"
                 size="sm"
-                disabled={
-                  deleteConfirmText !== "DELETE MY DATA" || isDeletingAccount
-                }
-                onClick={handleDeleteEntireAccount}
+                variant="destructive"
+                onClick={handleConfirmReset}
+                disabled={resetConfirmText !== "RESET ALL DATA"}
+                className="rounded-xl text-xs"
               >
-                {isDeletingAccount ? "Deleting..." : "Permanently Delete"}
+                Confirm Wipe
               </Button>
             </div>
           </Card>

@@ -163,53 +163,28 @@ export function QuickAddSheet({
     try {
       setIsSubmitting(true);
 
-      // Check if client is offline
-      if (typeof navigator !== "undefined" && !navigator.onLine) {
-        const { enqueueOfflineTransaction } = await import("@/lib/offline-queue");
-        await enqueueOfflineTransaction(payload);
-        setErrorMsg("You are offline. Transaction queued in IndexedDB and will sync once back online.");
-        onTransactionCreated?.({
-          ...payload,
-          id: `offline-${Date.now()}`,
-          createdAt: new Date().toISOString(),
-          isOffline: true,
+      // Save immediately to local store & auto-append to Excel workbook
+      const { localStore } = await import("@/lib/local-store");
+      const createdTx = localStore.addTransaction(payload);
+
+      // If backend API is reachable, replicate to it as well in background
+      try {
+        fetch("/api/transactions", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload),
+        }).catch(() => {
+          // Ignore server errors when running locally
         });
-        setTimeout(() => {
-          resetForm();
-          setOpen(false);
-        }, 1200);
-        return;
+      } catch {
+        // No server needed
       }
 
-      const res = await fetch("/api/transactions", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(payload),
-      });
-
-      const data = await res.json();
-      if (!res.ok) {
-        throw new Error(data.error || "Failed to save transaction");
-      }
-
-      onTransactionCreated?.(data.transaction);
+      onTransactionCreated?.(createdTx);
       resetForm();
       setOpen(false);
     } catch (err: any) {
-      if (err.name === "TypeError" || !navigator.onLine) {
-        // Network failure: fallback to offline queue
-        try {
-          const { enqueueOfflineTransaction } = await import("@/lib/offline-queue");
-          await enqueueOfflineTransaction(payload);
-          setErrorMsg("Network offline. Saved to offline queue!");
-          setTimeout(() => {
-            resetForm();
-            setOpen(false);
-          }, 1200);
-          return;
-        } catch {}
-      }
-      setErrorMsg(err.message || "Something went wrong saving the transaction");
+      setErrorMsg(err.message || "Failed to save transaction");
     } finally {
       setIsSubmitting(false);
     }

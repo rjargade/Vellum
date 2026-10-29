@@ -78,24 +78,15 @@ export default function TransactionsPage() {
   const loadData = React.useCallback(async () => {
     try {
       setIsLoading(true);
-      const [txRes, accRes, catRes] = await Promise.all([
-        fetch(`/api/transactions?month=${selectedMonth}`),
-        fetch("/api/accounts"),
-        fetch("/api/categories"),
-      ]);
+      const { localStore } = await import("@/lib/local-store");
+      const allTxs = localStore.getTransactions();
+      const filtered = selectedMonth
+        ? allTxs.filter((t) => t.date.startsWith(selectedMonth))
+        : allTxs;
 
-      if (txRes.ok) {
-        const txData = await txRes.json();
-        setTransactions(txData.transactions || []);
-      }
-      if (accRes.ok) {
-        const accData = await accRes.json();
-        setAccounts(accData.accounts || []);
-      }
-      if (catRes.ok) {
-        const catData = await catRes.json();
-        setCategories(catData.categories || []);
-      }
+      setTransactions(filtered as any);
+      setAccounts(localStore.getAccounts());
+      setCategories(localStore.getCategories());
     } catch (err) {
       console.error("Error loading transactions:", err);
     } finally {
@@ -124,6 +115,7 @@ export default function TransactionsPage() {
     if (!editingTx) return;
     try {
       setIsUpdating(true);
+      const { localStore } = await import("@/lib/local-store");
       const payload: Record<string, any> = {
         amount: editAmount,
         date: new Date(editDate).toISOString(),
@@ -134,21 +126,12 @@ export default function TransactionsPage() {
         note: editNote,
       };
 
-      const res = await fetch(`/api/transactions/${editingTx.id}`, {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(payload),
-      });
-
-      if (!res.ok) {
-        const data = await res.json();
-        throw new Error(data.error || "Failed to update transaction");
+      const updated = localStore.updateTransaction(editingTx.id, payload);
+      if (updated) {
+        setTransactions((prev) =>
+          prev.map((t) => (t.id === editingTx.id ? { ...t, ...updated } : t))
+        );
       }
-
-      const updated = await res.json();
-      setTransactions((prev) =>
-        prev.map((t) => (t.id === editingTx.id ? { ...t, ...updated.transaction } : t))
-      );
       setEditingTx(null);
     } catch (err: any) {
       alert(err.message || "Update failed");
@@ -157,22 +140,12 @@ export default function TransactionsPage() {
     }
   };
 
-  // Delete Transaction with Optimistic rollback
+  // Delete Transaction
   const handleDeleteTx = async (id: string) => {
     if (!confirm("Are you sure you want to delete this transaction?")) return;
-    const backup = [...transactions];
+    const { localStore } = await import("@/lib/local-store");
+    localStore.deleteTransaction(id);
     setTransactions((prev) => prev.filter((t) => t.id !== id));
-
-    try {
-      const res = await fetch(`/api/transactions/${id}`, { method: "DELETE" });
-      if (!res.ok) {
-        throw new Error("Failed to delete transaction");
-      }
-    } catch (err) {
-      console.error("Delete error:", err);
-      setTransactions(backup);
-      alert("Failed to delete transaction. Rolled back.");
-    }
   };
 
   // Filtered transactions
@@ -249,7 +222,7 @@ export default function TransactionsPage() {
   };
 
   return (
-    <AppNav onOpenQuickAdd={() => setQuickAddOpen(true)}>
+    <AppNav onOpenQuickAdd={() => setQuickAddOpen(true)} onDataChanged={loadData}>
       <div className="container max-w-4xl py-6 sm:py-8 space-y-6">
         {/* Header */}
         <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 pb-2">

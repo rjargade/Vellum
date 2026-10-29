@@ -88,8 +88,18 @@ export async function POST(req: NextRequest) {
 
     // 3. Call Anthropic Claude Messages API
     const env = getEnv();
+    const clientProvidedKey = formData.get("apiKey") as string | null;
+    const resolvedApiKey = clientProvidedKey || env.ANTHROPIC_API_KEY;
+
+    if (!resolvedApiKey) {
+      return apiError(
+        "No Anthropic API key found. Please add your Anthropic API Key in Settings to scan receipts, or enter transaction details manually.",
+        400
+      );
+    }
+
     const anthropic = new Anthropic({
-      apiKey: env.ANTHROPIC_API_KEY,
+      apiKey: resolvedApiKey,
     });
 
     const systemPrompt = `You are an expert OCR receipt parsing AI specialized in Indian bills, restaurant slips, price tags, and UPI payment screenshots (Google Pay, PhonePe, Paytm, CRED).
@@ -195,24 +205,28 @@ Rules:
       const tenMinutesAgo = new Date(Date.now() - 10 * 60 * 1000);
       const totalNumeric = fromPaise(toPaise(result.total));
 
-      const duplicates = await db
-        .select({ id: transactions.id, note: transactions.note })
-        .from(transactions)
-        .where(
-          and(
-            eq(transactions.userId, user.id),
-            eq(transactions.amount, totalNumeric),
-            gte(transactions.createdAt, tenMinutesAgo),
-            isNull(transactions.deletedAt)
+      try {
+        const duplicates = await db
+          .select({ id: transactions.id, note: transactions.note })
+          .from(transactions)
+          .where(
+            and(
+              eq(transactions.userId, user.id),
+              eq(transactions.amount, totalNumeric),
+              gte(transactions.createdAt, tenMinutesAgo),
+              isNull(transactions.deletedAt)
+            )
           )
-        )
-        .limit(1);
+          .limit(1);
 
-      if (duplicates.length > 0) {
-        isLikelyDuplicate = true;
-        warnings.push(
-          "A transaction with the identical amount was recorded in the last 10 minutes. Please check for accidental duplicate."
-        );
+        if (duplicates.length > 0) {
+          isLikelyDuplicate = true;
+          warnings.push(
+            "A transaction with the identical amount was recorded in the last 10 minutes. Please check for accidental duplicate."
+          );
+        }
+      } catch {
+        // Skip duplicate check if running in serverless/offline mode without postgres
       }
     }
 
