@@ -289,6 +289,8 @@ export const localStore = {
         totalLentPaise: Number(e.lentPaise),
         totalBorrowedPaise: Number(e.borrowedPaise),
         netBalancePaise: Number(e.netPaise),
+        direction: e.direction,
+        formattedAmount: e.formattedAmount,
         status:
           e.direction === "they_owe_me"
             ? ("you_are_owed" as const)
@@ -303,6 +305,7 @@ export const localStore = {
       ledger: ledgerList,
       overallNetPaise: Number(overallNetPaise),
       overallFormatted: formatINR(overallNetPaise, true),
+      net: formatINR(overallNetPaise, true),
     };
   },
 

@@ -114,11 +114,14 @@ export default function DashboardPage() {
           totalLentFormatted: formatINR(l.totalLentPaise),
           totalBorrowedFormatted: formatINR(l.totalBorrowedPaise),
           status: l.status,
+          direction: l.direction,
+          formattedAmount: l.formattedAmount || l.formattedNetBalance,
         })),
         summary: {
+          net: peopleLedger.overallFormatted,
+          netBalanceFormatted: peopleLedger.overallFormatted,
           totalLentFormatted: formatINR(totalLentPaise),
           totalBorrowedFormatted: formatINR(totalBorrowedPaise),
-          netBalanceFormatted: peopleLedger.overallFormatted,
         },
       });
     } catch (err) {
@@ -423,7 +426,7 @@ export default function DashboardPage() {
             </div>
             <div className="flex items-center gap-2">
               <span className="text-xs font-semibold text-muted-foreground">
-                Net: {ledgerData?.summary?.net || "₹0.00"}
+                Net: {ledgerData?.summary?.net || ledgerData?.summary?.netBalanceFormatted || "₹0.00"}
               </span>
             </div>
           </div>
@@ -445,17 +448,17 @@ export default function DashboardPage() {
                     </p>
                     <span
                       className={cn(
-                        "text-[10px] font-semibold uppercase tracking-wider",
-                        item.direction === "they_owe_me"
-                          ? "text-semantic-lent"
-                          : item.direction === "i_owe_them"
-                          ? "text-semantic-borrowed"
+                        "text-[10px] font-semibold uppercase tracking-wider block mt-0.5",
+                        item.direction === "they_owe_me" || item.status === "you_are_owed"
+                          ? "text-emerald-500 font-bold"
+                          : item.direction === "i_owe_them" || item.status === "you_owe"
+                          ? "text-rose-500 font-bold"
                           : "text-muted-foreground"
                       )}
                     >
-                      {item.direction === "they_owe_me"
+                      {item.direction === "they_owe_me" || item.status === "you_are_owed"
                         ? "Owes You"
-                        : item.direction === "i_owe_them"
+                        : item.direction === "i_owe_them" || item.status === "you_owe"
                         ? "You Owe"
                         : "Settled"}
                     </span>
@@ -463,15 +466,15 @@ export default function DashboardPage() {
 
                   <p
                     className={cn(
-                      "text-sm font-extrabold",
-                      item.direction === "they_owe_me"
-                        ? "text-semantic-lent"
-                        : item.direction === "i_owe_them"
-                        ? "text-semantic-borrowed"
+                      "text-sm font-extrabold text-right",
+                      item.direction === "they_owe_me" || item.status === "you_are_owed"
+                        ? "text-emerald-500"
+                        : item.direction === "i_owe_them" || item.status === "you_owe"
+                        ? "text-rose-500"
                         : "text-muted-foreground"
                     )}
                   >
-                    {item.formattedAmount}
+                    {item.formattedAmount || item.netBalanceFormatted || "₹0.00"}
                   </p>
                 </div>
               ))}
