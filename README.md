@@ -8,6 +8,7 @@
 [![Tailwind CSS](https://img.shields.io/badge/Tailwind_CSS-3.4-38B2AC?logo=tailwind-css)](https://tailwindcss.com/)
 [![Excel Sync](https://img.shields.io/badge/Excel-Direct_.xlsx_Auto--Append-107C41?logo=microsoft-excel)](https://www.microsoft.com/excel)
 [![Vitest](https://img.shields.io/badge/Vitest-30_Tests_Passing-green?logo=vitest)](https://vitest.dev/)
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
 
 ---
 
@@ -22,7 +23,7 @@
   - **`Accounts`**: Bank, UPI, Cash, and Credit Card opening & current balances.
 - **Instant Export & Import:** Download your updated Excel file anytime with 1 click, or import an existing Excel workbook to restore all your records.
 - **100% Integer Paise Arithmetic:** Built on a pure mathematical module (`src/lib/finance.ts`). Floating-point currency errors are mathematically impossible.
-- **Indian Financial Nuance:** Native INR formatting (`1,23,456.00`), UPI screenshot OCR support (Google Pay, PhonePe, Paytm, CRED), and a bidirectional **People Debt Ledger**.
+- **Indian Financial Nuance:** Native INR formatting (`1,23,456.00`), UPI screenshot OCR support (Google Pay, PhonePe, Paytm, CRED), and a bidirectional **People Debt Ledger** with 1-click settlement.
 - **Dual Visual Identity:**
   - **Dark Mode (Claymorphism):** Soft puffy 3D clay elevation (`#1B1D2A` base), inset pressed inputs, pastel mint/lavender/peach accents, and active depress dynamics (`scale-97`).
   - **Light Mode (Glassmorphism):** Soft gradient backdrop with floating color blobs, `backdrop-blur-xl` glass panels, and diffuse elevation.
@@ -30,31 +31,89 @@
 
 ---
 
-## 🚀 Quick Start (Zero Setup)
+## 🚀 Quick Start (Zero Setup in 60 Seconds)
 
-### 1. Clone & Install
+### 1. Prerequisites
+- **Node.js:** v18.x, v20.x, or v22.x LTS ([Download Node.js](https://nodejs.org/))
+- **Git** ([Download Git](https://git-scm.com/))
+
+### 2. Clone & Install
 ```bash
 git clone https://github.com/rjargade/Spendwise.git
 cd Spendwise
 npm install
 ```
 
-### 2. Start Application
+### 3. Launch App
 ```bash
 npm run dev
 ```
-Open **[http://localhost:3000](http://localhost:3000)** in your browser.  
-No `.env` file or database configuration is required to start logging expenses!
+
+Open **[http://localhost:3000](http://localhost:3000)** in your browser!  
+*No `.env` file, database configuration, or cloud signup is needed.*
 
 ---
 
-## 📊 How the Excel Integration Works
+## 📊 Comprehensive User Setup & Feature Guide
 
-1. **Open the Dashboard or Settings &rarr; Excel Hub.**
-2. Click **"Link or Create Local Excel File"** and choose where you want your file saved (e.g. `SpendWise_Expenses.xlsx` on your Desktop).
-3. **Log transactions in the UI:** Every time you add, edit, or delete an expense, SpendWise automatically appends the row to your linked file on disk in real-time.
-4. **Open in Microsoft Excel, LibreOffice, or Google Sheets:** View pre-calculated summary KPIs, monthly breakdown tables, categorized expenses, and friend split balances.
-5. **Switching Devices?** Click **"Import from Excel"** to restore all transactions from any SpendWise `.xlsx` file.
+### 1. Setting Up Your Excel Auto-Append
+1. Open the Dashboard at `http://localhost:3000/dashboard`.
+2. Click the **"Excel Sync"** button in the left sidebar (or the green Excel button in the bottom navigation on mobile).
+3. Click **"Link or Create Local Excel File"**.
+4. Choose a folder on your computer (e.g., Desktop or Documents) and save it as `SpendWise_Expenses.xlsx`.
+5. You'll see an active green indicator: `Active: SpendWise_Expenses.xlsx`.
+6. **Now every transaction you log or edit in SpendWise will automatically append and update this Excel file on your disk in real time!**
+
+> **Browser Compatibility Note:** Direct local disk auto-saving uses the modern Chromium File System Access API (supported in Google Chrome, Microsoft Edge, Brave, Opera, Arc). If you use Firefox or Safari, you can use the **Export .xlsx Now** button anytime for 1-click downloads.
+
+---
+
+### 2. Logging Daily Expenses & Income
+1. Click **"Log Transaction"** or **"+ Quick Add"**.
+2. Select **Expense** or **Income**.
+3. Choose your Category (e.g. *Food & Dining*, *Groceries*, *Travel*, *Shopping*, *Bills*).
+4. Select your Account (e.g. *UPI*, *Bank Account*, *Cash*, *Credit Card*).
+5. Enter the amount (e.g. `₹450.00`) and optional note.
+6. Click **Save Transaction** &rarr; Your total net balance, monthly spending, and category breakdown charts update instantly!
+
+---
+
+### 3. Using the People Debt Ledger (Who Owes Whom)
+SpendWise includes a bidirectional Indian debt ledger designed for splitting with roommates, friends, and family:
+
+- **Lending Money:**  
+  Select **Lent** &rarr; Enter Amount (e.g. `₹2,000.00`) &rarr; Enter Person Name (e.g. `Rahul`).  
+  *The dashboard immediately reflects: **Rahul &rarr; Owes You ₹2,000.00**.*
+
+- **Recording Repayments with 1 Click:**  
+  On the Dashboard under **Who Owes Whom**, hover or click **"Record Repayment →"** on Rahul's card.  
+  *SpendWise automatically pre-fills the Quick Add form with Rahul and the exact remaining balance!*
+
+- **Borrowing Money:**  
+  Select **Borrowed** &rarr; Enter Amount & Person Name.  
+  *The card displays: **You Owe ₹X.XX** in clear, prominent rose styling.*
+
+---
+
+### 4. Customizing Your Ledger & Accounts
+In **Settings** (`/settings`):
+- **Ledger Name:** Personalize your title (e.g., `Jayant's Ledger`).
+- **Accounts & Wallets:** Add your bank accounts, credit cards, or cash envelopes with custom opening balances.
+- **Categories:** Add custom spending or income categories with your favorite colors.
+- **Data Sovereignty:**
+  - **Export Full Excel (.xlsx):** Generates the formatted 4-tab workbook.
+  - **Export Offline JSON:** Complete machine-readable data backup.
+  - **Reset Local Data:** Safely wipes local cache if you ever want a fresh start.
+
+---
+
+### 5. Optional: AI Receipt & UPI Screenshot Scanning
+If you would like to use Claude Vision to photograph physical paper bills or upload UPI payment screenshots:
+1. Go to **Settings** (`/settings`).
+2. Under **Receipt & UPI OCR Scanning Key**, paste your Anthropic API Key (`sk-ant-api03-...`).
+3. Click **Save Key**.
+4. Your API key is stored strictly inside your browser's private `localStorage` and is never sent to any external server or saved to disk.
+5. In Quick Add, click the **Camera / Upload icon** to scan receipts with automatic amount and merchant extraction!
 
 ---
 

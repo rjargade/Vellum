@@ -51,6 +51,21 @@ export default function DashboardPage() {
   const [reportData, setReportData] = React.useState<any>(null);
 
   const [quickAddOpen, setQuickAddOpen] = React.useState(false);
+  const [quickAddPrefill, setQuickAddPrefill] = React.useState<any>(null);
+
+  const handleSettlePerson = (item: any) => {
+    const isTheyOwe = item.direction === "they_owe_me" || item.status === "you_are_owed";
+    const numAmount = (item.formattedAmount || item.netBalanceFormatted || "")
+      .replace(/[^0-9.]/g, "");
+
+    setQuickAddPrefill({
+      type: isTheyOwe ? "repayment_received" : "repayment_made",
+      person: item.person,
+      amount: numAmount || undefined,
+      note: `Settlement with ${item.person}`,
+    });
+    setQuickAddOpen(true);
+  };
 
   const loadDashboardData = React.useCallback(async () => {
     try {
@@ -160,7 +175,13 @@ export default function DashboardPage() {
     })) || [];
 
   return (
-    <AppNav onOpenQuickAdd={() => setQuickAddOpen(true)} onDataChanged={loadDashboardData}>
+    <AppNav
+      onOpenQuickAdd={() => {
+        setQuickAddPrefill(null);
+        setQuickAddOpen(true);
+      }}
+      onDataChanged={loadDashboardData}
+    >
       <div className="container max-w-5xl py-6 sm:py-8 space-y-8">
         {/* Top Header */}
         <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
@@ -173,7 +194,10 @@ export default function DashboardPage() {
             </p>
           </div>
           <Button
-            onClick={() => setQuickAddOpen(true)}
+            onClick={() => {
+              setQuickAddPrefill(null);
+              setQuickAddOpen(true);
+            }}
             size="default"
             className="rounded-2xl shadow-lg"
           >
@@ -414,70 +438,125 @@ export default function DashboardPage() {
         </div>
 
         {/* Who Owes Whom (People Ledger) Card */}
-        <Card className="p-6">
-          <div className="flex items-center justify-between pb-4">
-            <div>
-              <h3 className="text-base font-bold text-foreground">
-                Who Owes Whom (People Ledger)
-              </h3>
-              <p className="text-xs text-muted-foreground">
-                Net debts and balances from money lent &amp; borrowed
-              </p>
+        <Card className="p-6 space-y-4">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-border/40">
+            <div className="flex items-center gap-3">
+              <div className="w-10 h-10 rounded-2xl bg-amber-500/15 text-amber-500 flex items-center justify-center font-bold shrink-0">
+                <HandCoins className="w-5 h-5" />
+              </div>
+              <div>
+                <h3 className="text-base font-bold text-foreground">
+                  Who Owes Whom (People Ledger)
+                </h3>
+                <p className="text-xs text-muted-foreground">
+                  Track money lent, borrowed, and balances with friends
+                </p>
+              </div>
             </div>
+
             <div className="flex items-center gap-2">
-              <span className="text-xs font-semibold text-muted-foreground">
+              <Badge
+                variant={
+                  ledgerData?.ledger?.some(
+                    (l: any) => l.direction === "they_owe_me" || l.status === "you_are_owed"
+                  )
+                    ? "income"
+                    : "outline"
+                }
+                className="text-xs px-3 py-1 font-bold"
+              >
                 Net: {ledgerData?.summary?.net || ledgerData?.summary?.netBalanceFormatted || "₹0.00"}
-              </span>
+              </Badge>
             </div>
           </div>
 
           {ledgerData.ledger.length === 0 ? (
-            <div className="p-6 text-center text-xs text-muted-foreground bg-black/5 dark:bg-card/40 rounded-2xl">
-              No active debts or lent money logged.
+            <div className="p-8 text-center text-xs text-muted-foreground bg-black/5 dark:bg-card/40 rounded-2xl space-y-1.5">
+              <p className="font-semibold text-foreground/80">No active debts or lent money logged.</p>
+              <p className="text-[11px]">When you split expenses or lend money to friends, their balances will appear here.</p>
             </div>
           ) : (
-            <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3">
-              {ledgerData.ledger.slice(0, 6).map((item: any) => (
-                <div
-                  key={item.person}
-                  className="p-3.5 rounded-2xl bg-white/50 dark:bg-[#161824]/60 border border-border/50 flex items-center justify-between"
-                >
-                  <div className="min-w-0">
-                    <p className="text-sm font-bold truncate text-foreground">
-                      {item.person}
-                    </p>
-                    <span
-                      className={cn(
-                        "text-[10px] font-semibold uppercase tracking-wider block mt-0.5",
-                        item.direction === "they_owe_me" || item.status === "you_are_owed"
-                          ? "text-emerald-500 font-bold"
-                          : item.direction === "i_owe_them" || item.status === "you_owe"
-                          ? "text-rose-500 font-bold"
-                          : "text-muted-foreground"
-                      )}
-                    >
-                      {item.direction === "they_owe_me" || item.status === "you_are_owed"
-                        ? "Owes You"
-                        : item.direction === "i_owe_them" || item.status === "you_owe"
-                        ? "You Owe"
-                        : "Settled"}
-                    </span>
-                  </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3.5">
+              {ledgerData.ledger.slice(0, 6).map((item: any) => {
+                const isTheyOwe = item.direction === "they_owe_me" || item.status === "you_are_owed";
+                const isIOwe = item.direction === "i_owe_them" || item.status === "you_owe";
+                const isSettled = !isTheyOwe && !isIOwe;
 
-                  <p
-                    className={cn(
-                      "text-sm font-extrabold text-right",
-                      item.direction === "they_owe_me" || item.status === "you_are_owed"
-                        ? "text-emerald-500"
-                        : item.direction === "i_owe_them" || item.status === "you_owe"
-                        ? "text-rose-500"
-                        : "text-muted-foreground"
-                    )}
+                return (
+                  <div
+                    key={item.person}
+                    className="p-4 rounded-2xl bg-white/60 dark:bg-[#161824]/70 border border-border/60 hover:border-border transition-all flex items-center justify-between group shadow-sm hover:shadow"
                   >
-                    {item.formattedAmount || item.netBalanceFormatted || "₹0.00"}
-                  </p>
-                </div>
-              ))}
+                    <div className="flex items-center gap-3 min-w-0">
+                      <div
+                        className={cn(
+                          "w-9 h-9 rounded-2xl flex items-center justify-center font-extrabold text-sm shrink-0 shadow-sm",
+                          isTheyOwe
+                            ? "bg-emerald-500/15 text-emerald-600 dark:text-emerald-400"
+                            : isIOwe
+                            ? "bg-rose-500/15 text-rose-600 dark:text-rose-400"
+                            : "bg-muted text-muted-foreground"
+                        )}
+                      >
+                        {item.person[0]?.toUpperCase() || "P"}
+                      </div>
+
+                      <div className="min-w-0">
+                        <p className="text-sm font-bold truncate text-foreground">
+                          {item.person}
+                        </p>
+                        <span
+                          className={cn(
+                            "inline-flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider mt-0.5",
+                            isTheyOwe
+                              ? "text-emerald-600 dark:text-emerald-400"
+                              : isIOwe
+                              ? "text-rose-600 dark:text-rose-400"
+                              : "text-muted-foreground"
+                          )}
+                        >
+                          <span
+                            className={cn(
+                              "w-1.5 h-1.5 rounded-full",
+                              isTheyOwe
+                                ? "bg-emerald-500"
+                                : isIOwe
+                                ? "bg-rose-500"
+                                : "bg-muted-foreground"
+                            )}
+                          />
+                          {isTheyOwe ? "Owes You" : isIOwe ? "You Owe" : "Settled"}
+                        </span>
+                      </div>
+                    </div>
+
+                    <div className="flex flex-col items-end gap-1 shrink-0 ml-2">
+                      <p
+                        className={cn(
+                          "text-sm sm:text-base font-extrabold tracking-tight",
+                          isTheyOwe
+                            ? "text-emerald-600 dark:text-emerald-400"
+                            : isIOwe
+                            ? "text-rose-600 dark:text-rose-400"
+                            : "text-muted-foreground"
+                        )}
+                      >
+                        {item.formattedAmount || item.netBalanceFormatted || "₹0.00"}
+                      </p>
+
+                      {!isSettled && (
+                        <button
+                          type="button"
+                          onClick={() => handleSettlePerson(item)}
+                          className="text-[10px] font-bold text-primary hover:underline transition-all opacity-85 group-hover:opacity-100"
+                        >
+                          {isTheyOwe ? "Record Repayment →" : "Record Payment →"}
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
             </div>
           )}
         </Card>
@@ -565,6 +644,7 @@ export default function DashboardPage() {
       <QuickAddSheet
         open={quickAddOpen}
         onOpenChange={setQuickAddOpen}
+        prefill={quickAddPrefill}
         accounts={accounts}
         categories={categories}
         onTransactionCreated={() => loadDashboardData()}
