@@ -2,7 +2,17 @@
 
 import * as React from "react";
 import { AnimatePresence, motion } from "framer-motion";
-import { Landmark, Wallet, Check, X, Sparkles } from "lucide-react";
+import {
+  Landmark,
+  Wallet,
+  Check,
+  X,
+  Sparkles,
+  FileSpreadsheet,
+  FilePlus2,
+  FolderOpen,
+  CheckCircle2,
+} from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { localStore } from "@/lib/local-store";
 import { cleanRupeeInput } from "@/lib/ledger-helpers";
@@ -26,6 +36,8 @@ export function InitialSetupModal({
 }: InitialSetupModalProps) {
   const [bankInput, setBankInput] = React.useState(initialBankBalance);
   const [cashInput, setCashInput] = React.useState(initialCashBalance);
+  const [linkedFileName, setLinkedFileName] = React.useState<string | null>(null);
+  const [isBusy, setIsBusy] = React.useState(false);
   const [errorMsg, setErrorMsg] = React.useState<string | null>(null);
 
   React.useEffect(() => {
@@ -41,16 +53,85 @@ export function InitialSetupModal({
           : ""
       );
       setErrorMsg(null);
+      localStore.getLinkedExcelFileName().then(setLinkedFileName);
     }
   }, [open, initialBankBalance, initialCashBalance]);
 
-  const handleSave = (e: React.FormEvent) => {
-    e.preventDefault();
+  const persistEnteredBalances = () => {
+    const bankVal = cleanRupeeInput(bankInput) || "0";
+    const cashVal = cleanRupeeInput(cashInput) || "0";
+    localStore.completeInitialSetup(bankVal, cashVal);
+    return { bankVal, cashVal };
+  };
+
+  const handleSaveAndCreateExcel = async (e?: React.FormEvent) => {
+    if (e) e.preventDefault();
     setErrorMsg(null);
     try {
-      const bankVal = cleanRupeeInput(bankInput) || "0";
-      const cashVal = cleanRupeeInput(cashInput) || "0";
-      localStore.completeInitialSetup(bankVal, cashVal);
+      setIsBusy(true);
+      persistEnteredBalances();
+
+      // If editing or already linked to an Excel file, save balances & auto-sync
+      if (isEditing || linkedFileName) {
+        onSaved();
+        onClose();
+        return;
+      }
+
+      // First-time setup: create the Excel workbook right away so everything stores there
+      if (typeof window !== "undefined" && (window as any).showSaveFilePicker) {
+        const fileName = await localStore.linkLocalExcelFile();
+        if (!fileName) {
+          // User cancelled picker — keep modal open or let them finish
+          setErrorMsg(
+            "Excel picker cancelled. Choose Create New Excel, Attach Existing, or Save Without Excel."
+          );
+          return;
+        }
+        setLinkedFileName(fileName);
+      } else {
+        // Fallback for browsers without File System Access API
+        localStore.exportToExcel("Vellum_Ledger.xlsx");
+      }
+
+      onSaved();
+      onClose();
+    } catch (err: any) {
+      setErrorMsg(err?.message || "Failed to initialize Excel workbook.");
+    } finally {
+      setIsBusy(false);
+    }
+  };
+
+  const handleAttachExistingExcel = async () => {
+    setErrorMsg(null);
+    try {
+      setIsBusy(true);
+      const bankTyped = cleanRupeeInput(bankInput);
+      const cashTyped = cleanRupeeInput(cashInput);
+      const res = await localStore.attachLocalExcelFile();
+      if (!res) return;
+
+      if (bankTyped || cashTyped) {
+        localStore.completeInitialSetup(bankTyped || "0", cashTyped || "0");
+      } else {
+        localStore.markSetupSkipped();
+      }
+
+      setLinkedFileName(res.fileName);
+      onSaved();
+      onClose();
+    } catch (err: any) {
+      setErrorMsg(err?.message || "Could not attach Excel workbook.");
+    } finally {
+      setIsBusy(false);
+    }
+  };
+
+  const handleSaveWithoutExcel = () => {
+    setErrorMsg(null);
+    try {
+      persistEnteredBalances();
       onSaved();
       onClose();
     } catch (err: any) {
@@ -58,7 +139,7 @@ export function InitialSetupModal({
     }
   };
 
-  const handleSkipOrZero = () => {
+  const handleClose = () => {
     if (!isEditing) {
       localStore.markSetupSkipped();
       onSaved();
@@ -78,7 +159,7 @@ export function InitialSetupModal({
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
             className="fixed inset-0 bg-black/40 dark:bg-black/70 backdrop-blur-md"
-            onClick={handleSkipOrZero}
+            onClick={handleClose}
           />
 
           <motion.div
@@ -86,7 +167,7 @@ export function InitialSetupModal({
             animate={{ opacity: 1, scale: 1, y: 0 }}
             exit={{ opacity: 0, scale: 0.96, y: 12 }}
             transition={{ type: "spring", stiffness: 380, damping: 32 }}
-            className="relative z-10 w-full max-w-md vellum-surface rounded-3xl p-6 sm:p-7 space-y-5"
+            className="relative z-10 w-full max-w-md vellum-surface rounded-3xl p-6 sm:p-7 space-y-5 max-h-[92vh] overflow-y-auto"
           >
             <div className="flex items-start justify-between gap-3">
               <div>
@@ -95,17 +176,17 @@ export function InitialSetupModal({
                   <span>{isEditing ? "Opening Balances" : "First-Time Setup"}</span>
                 </div>
                 <h2 className="font-serif text-2xl sm:text-3xl text-foreground tracking-tight">
-                  {isEditing ? "Edit Starting Balances" : "Set Your Current Balance"}
+                  {isEditing ? "Edit Starting Balances" : "Setup Balance & Excel"}
                 </h2>
                 <p className="text-xs text-muted-foreground mt-1 leading-relaxed">
                   UPI, Card, and Bank Transfer expenses deduct from your Bank
-                  Balance. Received payments top it back up. Cash expenses stay
-                  in a separate Cash Wallet.
+                  Balance. Cash stays separate. Your Excel workbook stores every
+                  entry automatically.
                 </p>
               </div>
               <button
                 type="button"
-                onClick={handleSkipOrZero}
+                onClick={handleClose}
                 aria-label="Close"
                 className="p-2 rounded-xl vellum-pill text-muted-foreground hover:text-foreground shrink-0"
               >
@@ -113,7 +194,7 @@ export function InitialSetupModal({
               </button>
             </div>
 
-            <form onSubmit={handleSave} className="space-y-4">
+            <form onSubmit={handleSaveAndCreateExcel} className="space-y-4">
               {errorMsg && (
                 <div className="p-3 rounded-2xl bg-status-overspend/10 border border-status-overspend/25 text-status-overspend text-xs font-medium">
                   {errorMsg}
@@ -140,9 +221,6 @@ export function InitialSetupModal({
                     className="flex h-13 py-3 w-full rounded-2xl pl-9 pr-4 text-xl font-semibold tabular-mono vellum-pill text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                   />
                 </div>
-                <p className="text-[11px] text-muted-foreground">
-                  Starting amount currently in your bank account(s).
-                </p>
               </div>
 
               {/* Separate Cash Wallet */}
@@ -164,22 +242,84 @@ export function InitialSetupModal({
                     className="flex h-12 py-2.5 w-full rounded-2xl pl-9 pr-4 text-lg font-semibold tabular-mono vellum-pill text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                   />
                 </div>
-                <p className="text-[11px] text-muted-foreground">
-                  Optional — tracked independently in the Cash Expenses section.
-                </p>
               </div>
 
-              <div className="flex items-center justify-end gap-2.5 pt-3 border-t border-black/10 dark:border-white/10">
-                <Button
-                  type="button"
-                  variant="outline"
-                  onClick={handleSkipOrZero}
-                >
-                  {isEditing ? "Cancel" : "Start at ₹0.00"}
-                </Button>
-                <Button type="submit" className="min-w-36">
-                  <Check className="w-4 h-4 mr-1.5" />
-                  Save Balances
+              {/* Excel Storage Block inside Setup */}
+              <div className="p-4 rounded-2xl vellum-inset-track space-y-2.5">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="flex items-center gap-2 text-xs font-semibold text-foreground">
+                    <FileSpreadsheet className="w-4 h-4 text-status-safe" />
+                    <span>Excel Workbook (.xlsx)</span>
+                  </span>
+                  {linkedFileName && (
+                    <span className="inline-flex items-center gap-1 text-[11px] font-medium text-status-safe tabular-mono truncate max-w-[160px]">
+                      <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+                      {linkedFileName}
+                    </span>
+                  )}
+                </div>
+                {!linkedFileName ? (
+                  <p className="text-[11px] text-muted-foreground leading-relaxed">
+                    Create a new <span className="tabular-mono">Vellum_Ledger.xlsx</span>{" "}
+                    workbook now or attach an existing Excel file to sync all
+                    entries and balances.
+                  </p>
+                ) : (
+                  <p className="text-[11px] text-muted-foreground">
+                    All updates auto-sync to your attached workbook.
+                  </p>
+                )}
+
+                {!linkedFileName && (
+                  <div className="flex flex-wrap gap-2 pt-0.5">
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      disabled={isBusy}
+                      onClick={handleAttachExistingExcel}
+                      className="h-8 text-xs flex-1"
+                    >
+                      <FolderOpen className="w-3.5 h-3.5 mr-1.5" />
+                      Attach Existing Excel
+                    </Button>
+                  </div>
+                )}
+              </div>
+
+              <div className="flex flex-wrap items-center justify-end gap-2 pt-3 border-t border-black/10 dark:border-white/10">
+                {!isEditing && !linkedFileName ? (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    disabled={isBusy}
+                    onClick={handleSaveWithoutExcel}
+                  >
+                    Save Without Excel
+                  </Button>
+                ) : (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    disabled={isBusy}
+                    onClick={handleClose}
+                  >
+                    Cancel
+                  </Button>
+                )}
+
+                <Button type="submit" disabled={isBusy} className="min-w-40">
+                  {!isEditing && !linkedFileName ? (
+                    <>
+                      <FilePlus2 className="w-4 h-4 mr-1.5" />
+                      {isBusy ? "Creating..." : "Create Excel & Save"}
+                    </>
+                  ) : (
+                    <>
+                      <Check className="w-4 h-4 mr-1.5" />
+                      Save Balances
+                    </>
+                  )}
                 </Button>
               </div>
             </form>

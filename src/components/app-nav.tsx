@@ -80,14 +80,18 @@ export function AppNav({
   const [linkedFile, setLinkedFile] = React.useState<string | null>(null);
 
   React.useEffect(() => {
-    localStore.getLinkedExcelFileName().then(setLinkedFile);
-  }, [excelModalOpen]);
-
-  React.useEffect(() => {
+    const refreshLinked = () => {
+      localStore.getLinkedExcelFileName().then(setLinkedFile);
+    };
+    refreshLinked();
     const openHub = () => setExcelModalOpen(true);
     window.addEventListener("vellum-open-excel-hub", openHub);
-    return () => window.removeEventListener("vellum-open-excel-hub", openHub);
-  }, []);
+    window.addEventListener("vellum-excel-linked", refreshLinked);
+    return () => {
+      window.removeEventListener("vellum-open-excel-hub", openHub);
+      window.removeEventListener("vellum-excel-linked", refreshLinked);
+    };
+  }, [excelModalOpen]);
 
   return (
     <div className="min-h-screen flex flex-col pb-20 md:pb-10">

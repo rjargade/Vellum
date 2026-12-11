@@ -657,6 +657,7 @@ export const localStore = {
 
     if (typeof window !== "undefined") {
       localStorage.setItem(STORAGE_KEYS.LINKED_FILE_NAME, handle.name);
+      window.dispatchEvent(new Event("vellum-excel-linked"));
     }
     return handle.name;
   },
@@ -683,6 +684,7 @@ export const localStore = {
 
     if (typeof window !== "undefined") {
       localStorage.setItem(STORAGE_KEYS.LINKED_FILE_NAME, attached.handle.name);
+      window.dispatchEvent(new Event("vellum-excel-linked"));
     }
     return { fileName: attached.handle.name, importedCount };
   },
@@ -694,6 +696,7 @@ export const localStore = {
     await clearLinkedFileHandle();
     if (typeof window !== "undefined") {
       localStorage.removeItem(STORAGE_KEYS.LINKED_FILE_NAME);
+      window.dispatchEvent(new Event("vellum-excel-linked"));
     }
   },
 
