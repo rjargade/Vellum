@@ -30,9 +30,9 @@ export default function HomePage() {
         </h1>
 
         <p className="text-base sm:text-lg text-muted-foreground max-w-xl mx-auto leading-relaxed">
-          Log daily entries in seconds, track category budgets with exact{" "}
-          <span className="tabular-mono">₹</span> precision, and sync directly
-          into your personal Excel workbook on disk.
+          Track bank, UPI, card, and cash spending with exact{" "}
+          <span className="tabular-mono">₹</span> precision—saved straight to
+          your own Excel file.
         </p>
 
         <div className="flex flex-wrap items-center justify-center gap-4 pt-3">
