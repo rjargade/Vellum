@@ -86,15 +86,14 @@ export async function POST(req: NextRequest) {
 
     const base64Data = buffer.toString("base64");
 
-    // 3. Call Anthropic Claude Messages API
+    // 3. Call Anthropic Claude Messages API using server key (authenticated users only)
     const env = getEnv();
-    const clientProvidedKey = formData.get("apiKey") as string | null;
-    const resolvedApiKey = clientProvidedKey || env.ANTHROPIC_API_KEY;
+    const resolvedApiKey = env.ANTHROPIC_API_KEY;
 
     if (!resolvedApiKey) {
       return apiError(
-        "No Anthropic API key found. Please add your Anthropic API Key in Settings to scan receipts, or enter transaction details manually.",
-        400
+        "Bill scanning is not configured on the server. Please enter transaction details manually.",
+        503
       );
     }
 
@@ -170,7 +169,7 @@ Rules:
 
     const validated = scanResultSchema.safeParse(parsedJson);
     if (!validated.success) {
-      return apiError("Extraction schema validation failed", 422, validated.error.format());
+      return apiError("Extraction schema validation failed", 422);
     }
 
     const result = validated.data;
@@ -235,8 +234,8 @@ Rules:
       warnings,
       isLikelyDuplicate,
     });
-  } catch (err: any) {
-    console.error("[Scan API Error]:", err?.message || err);
+  } catch {
+    console.error("[Scan API Error]: failed to process receipt image");
     return apiError(
       "Bill scanning failed. Opening manual entry form.",
       500

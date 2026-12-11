@@ -95,24 +95,79 @@ export function BillScannerModal({
       // 1. Client-side resize and compression
       const resizedBlob = await resizeImage(file);
 
-      // 2. Upload to /api/scan
+      // 2. If user configured a personal Anthropic API key locally, call Anthropic directly from browser;
+      //    otherwise call the authenticated /api/scan endpoint.
       const { localStore } = await import("@/lib/local-store");
       const localKey = localStore.getAnthropicApiKey();
 
-      const formData = new FormData();
-      formData.append("file", resizedBlob, "receipt.jpg");
+      let json: any;
       if (localKey) {
-        formData.append("apiKey", localKey);
-      }
+        const buffer = await resizedBlob.arrayBuffer();
+        const bytes = new Uint8Array(buffer);
+        let binary = "";
+        for (let i = 0; i < bytes.byteLength; i++) {
+          binary += String.fromCharCode(bytes[i]);
+        }
+        const base64Data = btoa(binary);
 
-      const res = await fetch("/api/scan", {
-        method: "POST",
-        body: formData,
-      });
+        const anthropicRes = await fetch("https://api.anthropic.com/v1/messages", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "x-api-key": localKey,
+            "anthropic-version": "2023-06-01",
+            "anthropic-dangerous-direct-browser-access": "true",
+          },
+          body: JSON.stringify({
+            model: "claude-3-5-sonnet-20241022",
+            max_tokens: 1500,
+            system:
+              'Extract Indian bill/receipt/UPI screenshot data and return ONLY raw JSON: {"doc_type":"receipt"|"restaurant_bill"|"price_tag"|"upi_screenshot","merchant":string|null,"date":"YYYY-MM-DD"|null,"total":number|null,"suggested_category":"Food"|"Travel"|"Shopping"|"Bills"|"Health"|"Entertainment"|"Other"|null}. Never guess amounts.',
+            messages: [
+              {
+                role: "user",
+                content: [
+                  {
+                    type: "image",
+                    source: {
+                      type: "base64",
+                      media_type: "image/jpeg",
+                      data: base64Data,
+                    },
+                  },
+                  {
+                    type: "text",
+                    text: "Extract financial transaction data from this Indian bill / receipt / screenshot into the JSON format.",
+                  },
+                ],
+              },
+            ],
+          }),
+        });
 
-      const json = await res.json();
-      if (!res.ok) {
-        throw new Error(json.error || "Unable to extract receipt details.");
+        const anthropicJson = await anthropicRes.json();
+        if (!anthropicRes.ok) {
+          throw new Error(anthropicJson?.error?.message || "Unable to extract receipt details.");
+        }
+        const rawText = (anthropicJson?.content?.[0]?.text || "")
+          .replace(/^```json\s*/i, "")
+          .replace(/^```\s*/, "")
+          .replace(/```$/g, "")
+          .trim();
+        json = { data: JSON.parse(rawText), warnings: [] };
+      } else {
+        const formData = new FormData();
+        formData.append("file", resizedBlob, "receipt.jpg");
+
+        const res = await fetch("/api/scan", {
+          method: "POST",
+          body: formData,
+        });
+
+        json = await res.json();
+        if (!res.ok) {
+          throw new Error(json.error || "Unable to extract receipt details.");
+        }
       }
 
       const extracted = json.data;

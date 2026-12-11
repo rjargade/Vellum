@@ -2,6 +2,7 @@
 
 import * as React from "react";
 import { formatINR } from "@/lib/finance";
+import { toSafeCsvCell } from "@/lib/sanitize";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -106,15 +107,15 @@ export default function ReportsPage() {
     ];
 
     const rows = reportData.transactions.map((tx: any) => [
-      `"${tx.id}"`,
-      `"${new Date(tx.date).toISOString().split("T")[0]}"`,
-      `"${tx.type}"`,
-      `"${tx.categoryName || ""}"`,
-      `"${tx.accountName || ""}"`,
-      `"${tx.amount}"`,
-      `"${tx.person || ""}"`,
-      `"${(tx.note || "").replace(/"/g, '""')}"`,
-      `"${tx.source}"`,
+      toSafeCsvCell(tx.id),
+      toSafeCsvCell(new Date(tx.date).toISOString().split("T")[0]),
+      toSafeCsvCell(tx.type),
+      toSafeCsvCell(tx.categoryName || ""),
+      toSafeCsvCell(tx.accountName || ""),
+      toSafeCsvCell(tx.amount),
+      toSafeCsvCell(tx.person || ""),
+      toSafeCsvCell(tx.note || ""),
+      toSafeCsvCell(tx.source),
     ]);
 
     const csvContent =

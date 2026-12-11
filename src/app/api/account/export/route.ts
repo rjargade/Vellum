@@ -10,6 +10,7 @@ import {
 } from "@/db/schema";
 import { getSessionUser, apiError } from "@/lib/api-auth";
 import { rateLimitMutations } from "@/lib/rate-limit";
+import { toSafeCsvCell } from "@/lib/sanitize";
 
 export async function GET(req: NextRequest) {
   const user = await getSessionUser();
@@ -93,17 +94,17 @@ export async function GET(req: NextRequest) {
       ];
 
       const rows = userTxs.map((t) => [
-        `"${t.id}"`,
-        `"${new Date(t.date).toISOString().split("T")[0]}"`,
-        `"${t.type}"`,
-        `"${t.categoryName || ""}"`,
-        `"${t.accountName || ""}"`,
-        `"${t.amount}"`,
-        `"${t.person || ""}"`,
-        `"${(t.note || "").replace(/"/g, '""')}"`,
-        `"${t.source}"`,
-        `"${new Date(t.createdAt).toISOString()}"`,
-        `"${t.deletedAt ? new Date(t.deletedAt).toISOString() : ""}"`,
+        toSafeCsvCell(t.id),
+        toSafeCsvCell(new Date(t.date).toISOString().split("T")[0]),
+        toSafeCsvCell(t.type),
+        toSafeCsvCell(t.categoryName || ""),
+        toSafeCsvCell(t.accountName || ""),
+        toSafeCsvCell(t.amount),
+        toSafeCsvCell(t.person || ""),
+        toSafeCsvCell(t.note || ""),
+        toSafeCsvCell(t.source),
+        toSafeCsvCell(new Date(t.createdAt).toISOString()),
+        toSafeCsvCell(t.deletedAt ? new Date(t.deletedAt).toISOString() : ""),
       ]);
 
       const csv = [headers.join(","), ...rows.map((r) => r.join(","))].join("\n");

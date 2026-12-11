@@ -3,7 +3,7 @@ import { z } from "zod";
 import { eq, or, isNull } from "drizzle-orm";
 import { db } from "@/db";
 import { categories } from "@/db/schema";
-import { getSessionUser, apiError } from "@/lib/api-auth";
+import { getSessionUser, apiError, readJsonWithLimit } from "@/lib/api-auth";
 import { rateLimitMutations } from "@/lib/rate-limit";
 
 const createCategorySchema = z.object({
@@ -44,10 +44,12 @@ export async function POST(req: NextRequest) {
   }
 
   try {
-    const body = await req.json();
-    const parsed = createCategorySchema.safeParse(body);
+    const bodyResult = await readJsonWithLimit(req);
+    if (!bodyResult.ok) return bodyResult.response;
+
+    const parsed = createCategorySchema.safeParse(bodyResult.data);
     if (!parsed.success) {
-      return apiError("Invalid category data", 400, parsed.error.format());
+      return apiError("Invalid category data", 400);
     }
 
     const [created] = await db

@@ -54,11 +54,8 @@ export async function POST() {
       spreadsheetId,
       spreadsheetUrl,
     });
-  } catch (err: any) {
-    console.error("[Sheet Connect error]:", err);
-    return apiError(
-      err.message || "Failed to connect Google Sheet",
-      err.status || 500
-    );
+  } catch (err) {
+    console.error("[Sheet Connect error]:", err instanceof Error ? err.message : "Unknown error");
+    return apiError("Failed to connect Google Sheet", 500);
   }
 }

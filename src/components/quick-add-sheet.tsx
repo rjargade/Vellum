@@ -167,19 +167,6 @@ export function QuickAddSheet({
       const { localStore } = await import("@/lib/local-store");
       const createdTx = localStore.addTransaction(payload);
 
-      // If backend API is reachable, replicate to it as well in background
-      try {
-        fetch("/api/transactions", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(payload),
-        }).catch(() => {
-          // Ignore server errors when running locally
-        });
-      } catch {
-        // No server needed
-      }
-
       onTransactionCreated?.(createdTx);
       resetForm();
       setOpen(false);

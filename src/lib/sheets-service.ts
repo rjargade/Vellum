@@ -10,6 +10,7 @@ import {
 } from "@/db/schema";
 import { getFreshGoogleAccessToken } from "./google-auth";
 import { calculatePeopleLedger, type TransactionType } from "./finance";
+import { sanitizeSpreadsheetCell } from "./sanitize";
 
 function getClients(accessToken: string) {
   const auth = new google.auth.OAuth2();
@@ -215,17 +216,17 @@ export async function rebuildSpreadsheet(userId: string): Promise<void> {
     )
     .orderBy(desc(transactions.date));
 
-  // Build Transactions Rows
+  // Build Transactions Rows (sanitized against spreadsheet formula injection)
   const txRows = userTxs.map((t) => [
-    t.id,
+    sanitizeSpreadsheetCell(t.id),
     new Date(t.date).toISOString().split("T")[0],
-    t.type,
-    t.categoryName || "",
-    t.accountName || "",
+    sanitizeSpreadsheetCell(t.type),
+    sanitizeSpreadsheetCell(t.categoryName || ""),
+    sanitizeSpreadsheetCell(t.accountName || ""),
     parseFloat(t.amount),
-    t.person || "",
-    t.note || "",
-    t.source,
+    sanitizeSpreadsheetCell(t.person || ""),
+    sanitizeSpreadsheetCell(t.note || ""),
+    sanitizeSpreadsheetCell(t.source),
     new Date(t.createdAt).toISOString(),
   ]);
 
@@ -239,7 +240,7 @@ export async function rebuildSpreadsheet(userId: string): Promise<void> {
   );
 
   const ledgerRows = peopleLedger.map((p) => [
-    p.person,
+    sanitizeSpreadsheetCell(p.person),
     Number(p.lentPaise) / 100,
     Number(p.repaymentReceivedPaise) / 100,
     Number(p.borrowedPaise) / 100,

@@ -1,9 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
-import { eq, and, isNull, desc, lt, gte, lte } from "drizzle-orm";
+import { eq, and, isNull, desc, lt, gte, lte, or } from "drizzle-orm";
 import { db } from "@/db";
 import { transactions, categories, accounts } from "@/db/schema";
-import { getSessionUser, apiError } from "@/lib/api-auth";
+import { getSessionUser, apiError, readJsonWithLimit } from "@/lib/api-auth";
 import { rateLimitMutations } from "@/lib/rate-limit";
 import {
   toPaise,
@@ -138,10 +138,12 @@ export async function POST(req: NextRequest) {
   }
 
   try {
-    const body = await req.json();
-    const parsed = createTransactionSchema.safeParse(body);
+    const bodyResult = await readJsonWithLimit(req);
+    if (!bodyResult.ok) return bodyResult.response;
+
+    const parsed = createTransactionSchema.safeParse(bodyResult.data);
     if (!parsed.success) {
-      return apiError("Invalid transaction data", 400, parsed.error.format());
+      return apiError("Invalid transaction data", 400);
     }
 
     const data = parsed.data;
@@ -158,10 +160,14 @@ export async function POST(req: NextRequest) {
       return apiError(ruleCheck.error || "Validation rule failed", 400);
     }
 
+    const txDate = new Date(data.date);
+    if (isNaN(txDate.getTime())) {
+      return apiError("Invalid transaction date", 400);
+    }
+
     // Convert amount to paise and back to normalized numeric string
     const amountPaise = toPaise(data.amount);
     const amountNumeric = fromPaise(amountPaise);
-    const txDate = new Date(data.date);
 
     // Verify account belongs to user
     const [acc] = await db
@@ -174,15 +180,20 @@ export async function POST(req: NextRequest) {
       return apiError("Selected account does not exist or access denied", 400);
     }
 
-    // If category provided, verify it exists
+    // If category provided, verify it is either default (userId IS NULL) or belongs to user
     if (data.categoryId) {
       const [cat] = await db
         .select({ id: categories.id })
         .from(categories)
-        .where(eq(categories.id, data.categoryId))
+        .where(
+          and(
+            eq(categories.id, data.categoryId),
+            or(isNull(categories.userId), eq(categories.userId, user.id))
+          )
+        )
         .limit(1);
       if (!cat) {
-        return apiError("Selected category does not exist", 400);
+        return apiError("Selected category does not exist or access denied", 400);
       }
     }
 

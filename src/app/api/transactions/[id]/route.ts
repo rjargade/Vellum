@@ -1,9 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
-import { eq, and, isNull } from "drizzle-orm";
+import { eq, and, isNull, or } from "drizzle-orm";
 import { db } from "@/db";
 import { transactions, accounts, categories } from "@/db/schema";
-import { getSessionUser, apiError } from "@/lib/api-auth";
+import { getSessionUser, apiError, readJsonWithLimit } from "@/lib/api-auth";
 import { rateLimitMutations } from "@/lib/rate-limit";
 import {
   toPaise,
@@ -12,6 +12,8 @@ import {
   type TransactionType,
 } from "@/lib/finance";
 import { enqueueSyncJob } from "@/lib/sync-dispatcher";
+
+const uuidParamSchema = z.string().uuid();
 
 const updateTransactionSchema = z.object({
   accountId: z.string().uuid().optional(),
@@ -51,6 +53,9 @@ export async function PATCH(
   }
 
   const { id } = await params;
+  if (!uuidParamSchema.safeParse(id).success) {
+    return apiError("Invalid transaction ID", 400);
+  }
 
   try {
     // 1. Fetch existing transaction
@@ -70,13 +75,22 @@ export async function PATCH(
       return apiError("Transaction not found or already deleted", 404);
     }
 
-    const body = await req.json();
-    const parsed = updateTransactionSchema.safeParse(body);
+    const bodyResult = await readJsonWithLimit(req);
+    if (!bodyResult.ok) return bodyResult.response;
+
+    const parsed = updateTransactionSchema.safeParse(bodyResult.data);
     if (!parsed.success) {
-      return apiError("Invalid update data", 400, parsed.error.format());
+      return apiError("Invalid update data", 400);
     }
 
     const data = parsed.data;
+
+    if (data.date) {
+      const parsedDate = new Date(data.date);
+      if (isNaN(parsedDate.getTime())) {
+        return apiError("Invalid transaction date", 400);
+      }
+    }
 
     const mergedType = (data.type ?? existing.type) as TransactionType;
     const mergedPerson = data.person !== undefined ? data.person : existing.person;
@@ -104,6 +118,23 @@ export async function PATCH(
         .limit(1);
       if (!acc) {
         return apiError("Account not found or access denied", 400);
+      }
+    }
+
+    // Verify category ownership if changed
+    if (data.categoryId && data.categoryId !== existing.categoryId) {
+      const [cat] = await db
+        .select({ id: categories.id })
+        .from(categories)
+        .where(
+          and(
+            eq(categories.id, data.categoryId),
+            or(isNull(categories.userId), eq(categories.userId, user.id))
+          )
+        )
+        .limit(1);
+      if (!cat) {
+        return apiError("Category not found or access denied", 400);
       }
     }
 
@@ -154,6 +185,9 @@ export async function DELETE(
   }
 
   const { id } = await params;
+  if (!uuidParamSchema.safeParse(id).success) {
+    return apiError("Invalid transaction ID", 400);
+  }
 
   try {
     const [existing] = await db

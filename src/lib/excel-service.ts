@@ -1,5 +1,6 @@
 import * as XLSX from "xlsx";
 import { formatINR, paiseToRupees, rupeesToPaise } from "./finance";
+import { sanitizeSpreadsheetCell } from "./sanitize";
 
 export interface ExcelTransactionRow {
   id: string;
@@ -105,15 +106,15 @@ export function createSpendWiseWorkbook(data: {
   ];
 
   const txRows = data.transactions.map((t) => [
-    t.id,
+    sanitizeSpreadsheetCell(t.id),
     t.date ? new Date(t.date).toLocaleDateString() : "",
-    t.type.toUpperCase(),
-    t.category || "Uncategorized",
-    t.account || "Default",
+    sanitizeSpreadsheetCell(t.type.toUpperCase()),
+    sanitizeSpreadsheetCell(t.category || "Uncategorized"),
+    sanitizeSpreadsheetCell(t.account || "Default"),
     t.amount,
-    t.person || "",
-    t.note || "",
-    t.source || "manual",
+    sanitizeSpreadsheetCell(t.person || ""),
+    sanitizeSpreadsheetCell(t.note || ""),
+    sanitizeSpreadsheetCell(t.source || "manual"),
     t.createdAt || new Date().toISOString(),
   ]);
 
@@ -144,11 +145,11 @@ export function createSpendWiseWorkbook(data: {
   ];
 
   const ledgerRows = data.ledger.map((l) => [
-    l.person,
+    sanitizeSpreadsheetCell(l.person),
     l.totalLent,
     l.totalBorrowed,
     l.netBalance,
-    l.status,
+    sanitizeSpreadsheetCell(l.status),
   ]);
 
   const ledgerSheet = XLSX.utils.aoa_to_sheet([ledgerHeaders, ...ledgerRows]);
@@ -165,7 +166,11 @@ export function createSpendWiseWorkbook(data: {
   // 4. Accounts Sheet
   // ----------------------------------------------------
   const accHeaders = ["Account Name", "Account Type", "Current Balance (INR)"];
-  const accRows = data.accounts.map((a) => [a.name, a.type.toUpperCase(), a.balance]);
+  const accRows = data.accounts.map((a) => [
+    sanitizeSpreadsheetCell(a.name),
+    sanitizeSpreadsheetCell(a.type.toUpperCase()),
+    a.balance,
+  ]);
 
   const accSheet = XLSX.utils.aoa_to_sheet([accHeaders, ...accRows]);
   accSheet["!cols"] = [{ wch: 24 }, { wch: 18 }, { wch: 22 }];
@@ -324,14 +329,40 @@ export async function saveToLinkedExcelFile(
   }
 }
 
+const MAX_EXCEL_IMPORT_BYTES = 5 * 1024 * 1024; // 5 MB
+
+function stripUnsafeKeys(row: Record<string, unknown>): Record<string, any> {
+  const safe: Record<string, any> = {};
+  for (const [k, v] of Object.entries(row)) {
+    if (k === "__proto__" || k === "constructor" || k === "prototype") continue;
+    safe[k] = v;
+  }
+  return safe;
+}
+
 /**
- * Parses an uploaded Excel file back into structured transactions and accounts
+ * Parses an uploaded Excel file back into structured transactions and accounts.
+ * Enforces file size, container magic bytes (ZIP/OLE2), and prototype pollution stripping.
  */
 export function parseExcelWorkbook(fileBuffer: ArrayBuffer): {
   transactions: ExcelTransactionRow[];
   accounts: ExcelAccountRow[];
 } {
-  const wb = XLSX.read(fileBuffer, { type: "array" });
+  if (!fileBuffer || fileBuffer.byteLength < 4) {
+    throw new Error("Empty or invalid Excel file.");
+  }
+  if (fileBuffer.byteLength > MAX_EXCEL_IMPORT_BYTES) {
+    throw new Error("Excel file exceeds 5 MB import limit.");
+  }
+
+  const header = new Uint8Array(fileBuffer.slice(0, 4));
+  const isZipXlsx = header[0] === 0x50 && header[1] === 0x4b && header[2] === 0x03 && header[3] === 0x04;
+  const isOleXls = header[0] === 0xd0 && header[1] === 0xcf && header[2] === 0x11 && header[3] === 0xe0;
+  if (!isZipXlsx && !isOleXls) {
+    throw new Error("Invalid Excel file format. Expected a valid .xlsx or .xls workbook.");
+  }
+
+  const wb = XLSX.read(fileBuffer, { type: "array", cellFormula: false, cellHTML: false });
 
   const transactions: ExcelTransactionRow[] = [];
   const accounts: ExcelAccountRow[] = [];
@@ -340,20 +371,22 @@ export function parseExcelWorkbook(fileBuffer: ArrayBuffer): {
   const txSheet = wb.Sheets["Transactions"];
   if (txSheet) {
     const rawTxRows: any[] = XLSX.utils.sheet_to_json(txSheet);
-    rawTxRows.forEach((row, idx) => {
+    rawTxRows.forEach((unsafeRow, idx) => {
+      const row = stripUnsafeKeys(unsafeRow);
       const amountVal = parseFloat(row["Amount (INR)"] || row["Amount"] || "0");
-      if (amountVal > 0) {
+      if (Number.isFinite(amountVal) && amountVal > 0) {
+        const parsedDate = row["Date"] ? new Date(row["Date"]) : new Date();
         transactions.push({
-          id: row["ID"] || `imported-${Date.now()}-${idx}`,
-          date: row["Date"] ? new Date(row["Date"]).toISOString() : new Date().toISOString(),
-          type: (row["Type"] || "expense").toLowerCase(),
-          category: row["Category"] || "General",
-          account: row["Account"] || "Primary Account",
+          id: String(row["ID"] || `imported-${Date.now()}-${idx}`),
+          date: !isNaN(parsedDate.getTime()) ? parsedDate.toISOString() : new Date().toISOString(),
+          type: String(row["Type"] || "expense").toLowerCase(),
+          category: String(row["Category"] || "General"),
+          account: String(row["Account"] || "Primary Account"),
           amount: amountVal,
           person: row["Person / Debt Entity"] || row["Person"] || null,
           note: row["Notes / Description"] || row["Notes"] || null,
-          source: row["Source"] || "excel_import",
-          createdAt: row["Logged At"] || new Date().toISOString(),
+          source: String(row["Source"] || "excel_import"),
+          createdAt: String(row["Logged At"] || new Date().toISOString()),
         });
       }
     });
@@ -363,11 +396,13 @@ export function parseExcelWorkbook(fileBuffer: ArrayBuffer): {
   const accSheet = wb.Sheets["Accounts"];
   if (accSheet) {
     const rawAccRows: any[] = XLSX.utils.sheet_to_json(accSheet);
-    rawAccRows.forEach((row) => {
+    rawAccRows.forEach((unsafeRow) => {
+      const row = stripUnsafeKeys(unsafeRow);
+      const bal = parseFloat(row["Current Balance (INR)"] || row["Balance"] || "0");
       accounts.push({
-        name: row["Account Name"] || row["Name"] || "Account",
-        type: (row["Account Type"] || row["Type"] || "bank").toLowerCase(),
-        balance: parseFloat(row["Current Balance (INR)"] || row["Balance"] || "0"),
+        name: String(row["Account Name"] || row["Name"] || "Account"),
+        type: String(row["Account Type"] || row["Type"] || "bank").toLowerCase(),
+        balance: Number.isFinite(bal) ? bal : 0,
       });
     });
   }

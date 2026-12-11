@@ -20,11 +20,8 @@ export async function POST() {
       success: true,
       message: "Spreadsheet resynced successfully from database",
     });
-  } catch (err: any) {
-    console.error("[Sheet Resync error]:", err);
-    return apiError(
-      err.message || "Failed to resync Google Sheet",
-      err.status || 500
-    );
+  } catch (err) {
+    console.error("[Sheet Resync error]:", err instanceof Error ? err.message : "Unknown error");
+    return apiError("Failed to resync Google Sheet", 500);
   }
 }

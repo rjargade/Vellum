@@ -3,7 +3,7 @@ import { z } from "zod";
 import { eq, isNull, and } from "drizzle-orm";
 import { db } from "@/db";
 import { accounts, transactions } from "@/db/schema";
-import { getSessionUser, apiError } from "@/lib/api-auth";
+import { getSessionUser, apiError, readJsonWithLimit } from "@/lib/api-auth";
 import { rateLimitMutations } from "@/lib/rate-limit";
 import {
   calculateAccountBalance,
@@ -105,10 +105,12 @@ export async function POST(req: NextRequest) {
   }
 
   try {
-    const body = await req.json();
-    const parsed = createAccountSchema.safeParse(body);
+    const bodyResult = await readJsonWithLimit(req);
+    if (!bodyResult.ok) return bodyResult.response;
+
+    const parsed = createAccountSchema.safeParse(bodyResult.data);
     if (!parsed.success) {
-      return apiError("Invalid account data", 400, parsed.error.format());
+      return apiError("Invalid account data", 400);
     }
 
     const openingPaise = toPaise(parsed.data.openingBalance);
