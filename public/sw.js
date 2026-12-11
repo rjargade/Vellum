@@ -1,11 +1,12 @@
-const CACHE_NAME = "spendwise-cache-v1";
+const CACHE_NAME = "vellum-cache-v2";
 const OFFLINE_URL = "/offline.html";
 
 const PRECACHE_ASSETS = [
   "/",
+  "/site.webmanifest",
   "/manifest.json",
   "/offline.html",
-  "/icons/icon.svg",
+  "/favicon.svg",
 ];
 
 // Install: pre-cache offline fallback and core shell

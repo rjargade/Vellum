@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" width="32" height="32" fill="none">
+  <defs>
+    <clipPath id="vellum-frame">
+      <rect width="32" height="32" rx="6" />
+    </clipPath>
+  </defs>
+  <g clip-path="url(#vellum-frame)">
+    <!-- Matte deep obsidian rounded square -->
+    <rect width="32" height="32" rx="6" fill="#141413" />
+    <!-- Subtle recessed corner behind folded triangle -->
+    <path d="M23.5 0H32V8.5L23.5 0Z" fill="#09090B" />
+    <!-- Burnt-orange folded-page corner triangle -->
+    <path d="M23.5 0V7.5Q23.5 8.5 24.5 8.5H32L23.5 0Z" fill="#F97316" />
+    <!-- Editorial serif V in warm alabaster -->
+    <path
+      d="M6.6 9H13.4V10.7H11.9L15.8 21.5L20.1 10.7H18.4V9H24.2V10.7H22.5L16.7 24.8H14.4L8.4 10.7H6.6V9Z"
+      fill="#F7F6F2"
+    />
+  </g>
+</svg>
