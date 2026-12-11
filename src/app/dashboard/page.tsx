@@ -2,7 +2,18 @@
 
 import * as React from "react";
 import { AnimatePresence, motion } from "framer-motion";
-import { Edit2, Trash2, X, ArrowUpRight, ArrowDownLeft, HandCoins } from "lucide-react";
+import {
+  Edit2,
+  Trash2,
+  X,
+  ArrowUpRight,
+  ArrowDownLeft,
+  HandCoins,
+  Plus,
+  Wallet,
+  Landmark,
+  SlidersHorizontal,
+} from "lucide-react";
 import { formatINR, rupeesToPaise, type TransactionType } from "@/lib/finance";
 import { AppNav } from "@/components/app-nav";
 import { DailySpendChart } from "@/components/daily-spend-chart";
@@ -15,21 +26,29 @@ import {
   type EditableTransaction,
   type PreFillData,
 } from "@/components/quick-add-sheet";
+import { InitialSetupModal } from "@/components/initial-setup-modal";
 import { UndoToast } from "@/components/undo-toast";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Button } from "@/components/ui/button";
-import type { StoredTransaction } from "@/lib/local-store";
+import type { PaymentMethod, StoredTransaction } from "@/lib/local-store";
 import { cn } from "@/lib/utils";
 
-type FilterTab = "all" | "expense" | "income";
+type FilterTab = "digital" | "expense" | "income" | "all";
+
+const MODE_LABELS: Record<PaymentMethod, string> = {
+  upi: "UPI",
+  bank: "Bank",
+  card: "Card",
+  cash: "Cash",
+};
 
 export default function DashboardPage() {
   const [selectedMonth, setSelectedMonth] = React.useState(() =>
     new Date().toISOString().slice(0, 7)
   );
   const [searchQuery, setSearchQuery] = React.useState("");
-  const [activeTab, setActiveTab] = React.useState<FilterTab>("all");
+  const [activeTab, setActiveTab] = React.useState<FilterTab>("digital");
   const [selectedCategoryId, setSelectedCategoryId] = React.useState<string | null>(
     null
   );
@@ -43,6 +62,17 @@ export default function DashboardPage() {
   const [monthlyReport, setMonthlyReport] = React.useState<any>(null);
   const [peopleLedger, setPeopleLedger] = React.useState<any[]>([]);
   const [linkedExcelName, setLinkedExcelName] = React.useState<string | null>(null);
+  const [poolBalances, setPoolBalances] = React.useState({
+    bankOpeningPaise: 0n,
+    bankBalancePaise: 0n,
+    cashOpeningPaise: 0n,
+    cashBalancePaise: 0n,
+    totalBalancePaise: 0n,
+  });
+
+  // First-time / edit opening balance setup modal
+  const [setupModalOpen, setSetupModalOpen] = React.useState(false);
+  const [setupIsEditing, setSetupIsEditing] = React.useState(false);
 
   // Slide-over drawer state (Create or Edit)
   const [drawerOpen, setDrawerOpen] = React.useState(false);
@@ -66,21 +96,11 @@ export default function DashboardPage() {
       const monthly = localStore.getMonthlyReport(selectedMonth);
       const ledgerRes = localStore.getPeopleLedger();
       const fileName = await localStore.getLinkedExcelFileName();
+      const pools = localStore.getPoolBalances();
 
       const computedAccounts = rawAccounts.map((a) => {
-        let balPaise = rupeesToPaise(a.initialBalance);
-        for (const t of allTxs.filter((tx) => tx.accountId === a.id)) {
-          const amt = rupeesToPaise(t.amount);
-          if (
-            t.type === "income" ||
-            t.type === "borrowed" ||
-            t.type === "repayment_received"
-          ) {
-            balPaise += amt;
-          } else {
-            balPaise -= amt;
-          }
-        }
+        const isCash = a.type === "cash" || a.id === "acc-cash";
+        const balPaise = isCash ? pools.cashBalancePaise : pools.bankBalancePaise;
         return {
           ...a,
           balancePaise: balPaise.toString(),
@@ -88,11 +108,17 @@ export default function DashboardPage() {
       });
 
       setAccounts(computedAccounts);
+      setPoolBalances(pools);
       setCategories(rawCategories);
       setAllTransactions(allTxs);
       setMonthlyReport(monthly);
       setPeopleLedger(ledgerRes.ledger || []);
       setLinkedExcelName(fileName);
+
+      if (!localStore.isSetupComplete()) {
+        setSetupIsEditing(false);
+        setSetupModalOpen(true);
+      }
     } catch (err) {
       console.error("Dashboard load error:", err);
     } finally {
@@ -104,17 +130,7 @@ export default function DashboardPage() {
     loadDashboardData();
   }, [loadDashboardData]);
 
-  // Total balance across all accounts (in paise)
-  const totalBalancePaise = React.useMemo(
-    () =>
-      accounts.reduce(
-        (sum, acc) => sum + BigInt(acc.balancePaise || "0"),
-        0n
-      ),
-    [accounts]
-  );
-
-  // Transactions scoped to selected month + filters
+  // Transactions scoped to selected month
   const monthTransactions = React.useMemo(
     () =>
       allTransactions.filter((t) =>
@@ -123,10 +139,53 @@ export default function DashboardPage() {
     [allTransactions, selectedMonth]
   );
 
+  // Separate Cash section transactions vs Digital (UPI/Bank/Card) monthly totals
+  const cashMonthTransactions = React.useMemo(
+    () =>
+      monthTransactions.filter((tx) => {
+        const isCash = tx.paymentMethod === "cash" || tx.accountId === "acc-cash";
+        if (!isCash) return false;
+        if (searchQuery.trim()) {
+          const q = searchQuery.toLowerCase();
+          const matchNote = tx.note?.toLowerCase().includes(q);
+          const matchPerson = tx.person?.toLowerCase().includes(q);
+          const matchCat = tx.categoryName?.toLowerCase().includes(q);
+          if (!matchNote && !matchPerson && !matchCat) return false;
+        }
+        return true;
+      }),
+    [monthTransactions, searchQuery]
+  );
+
+  const digitalMonthMetrics = React.useMemo(() => {
+    let spentPaise = 0n;
+    let receivedPaise = 0n;
+    let cashSpentPaise = 0n;
+    for (const tx of monthTransactions) {
+      const amt = rupeesToPaise(tx.amount);
+      const isCash = tx.paymentMethod === "cash" || tx.accountId === "acc-cash";
+      const isInflow =
+        tx.type === "income" ||
+        tx.type === "borrowed" ||
+        tx.type === "repayment_received";
+      if (isCash) {
+        if (!isInflow) cashSpentPaise += amt;
+      } else {
+        if (isInflow) receivedPaise += amt;
+        else spentPaise += amt;
+      }
+    }
+    return { spentPaise, receivedPaise, cashSpentPaise };
+  }, [monthTransactions]);
+
   const filteredTransactions = React.useMemo(() => {
     return monthTransactions.filter((tx) => {
-      if (activeTab === "expense") {
-        if (!["expense", "lent", "repayment_made"].includes(tx.type)) {
+      const isCash = tx.paymentMethod === "cash" || tx.accountId === "acc-cash";
+
+      if (activeTab === "digital") {
+        if (isCash) return false;
+      } else if (activeTab === "expense") {
+        if (isCash || !["expense", "lent", "repayment_made"].includes(tx.type)) {
           return false;
         }
       } else if (activeTab === "income") {
@@ -145,7 +204,8 @@ export default function DashboardPage() {
         const matchPerson = tx.person?.toLowerCase().includes(q);
         const matchCat = tx.categoryName?.toLowerCase().includes(q);
         const matchAcc = tx.accountName?.toLowerCase().includes(q);
-        if (!matchNote && !matchPerson && !matchCat && !matchAcc) {
+        const matchMode = tx.paymentMethod?.toLowerCase().includes(q);
+        if (!matchNote && !matchPerson && !matchCat && !matchAcc && !matchMode) {
           return false;
         }
       }
@@ -217,11 +277,31 @@ export default function DashboardPage() {
     setDrawerOpen(true);
   };
 
+  const handleOpenAddMoney = (mode: PaymentMethod = "upi") => {
+    setEditingTx(null);
+    setDrawerPrefill({
+      type: "income",
+      paymentMethod: mode,
+      note: mode === "cash" ? "Cash added to wallet" : "Payment received",
+    });
+    setDrawerOpen(true);
+  };
+
+  const handleOpenCashExpense = () => {
+    setEditingTx(null);
+    setDrawerPrefill({
+      type: "expense",
+      paymentMethod: "cash",
+    });
+    setDrawerOpen(true);
+  };
+
   const handleOpenEdit = (tx: StoredTransaction) => {
     setDrawerPrefill(null);
     setEditingTx({
       id: tx.id,
       accountId: tx.accountId,
+      paymentMethod: tx.paymentMethod,
       categoryId: tx.categoryId,
       date: tx.date,
       type: tx.type,
@@ -253,6 +333,7 @@ export default function DashboardPage() {
     const { localStore } = await import("@/lib/local-store");
     localStore.addTransaction({
       accountId: deletedBackup.accountId,
+      paymentMethod: deletedBackup.paymentMethod,
       categoryId: deletedBackup.categoryId,
       date: deletedBackup.date,
       type: deletedBackup.type,
@@ -311,53 +392,78 @@ export default function DashboardPage() {
               <section aria-label="Monthly balance overview" className="space-y-5">
                 <div className="space-y-1">
                   <p className="text-[11px] uppercase tracking-[0.14em] font-semibold text-muted-foreground">
-                    Remaining Balance &middot;{" "}
+                    Bank &amp; Digital Balance (UPI · Card · Transfer) &middot;{" "}
                     <span className="tabular-mono">{selectedMonth}</span>
                   </p>
                   <div className="flex flex-wrap items-baseline justify-between gap-x-8 gap-y-3">
                     <h1 className="font-serif text-5xl sm:text-6xl tracking-tight text-foreground leading-none tabular-mono">
-                      {formatINR(totalBalancePaise, true)}
+                      {formatINR(poolBalances.bankBalancePaise, true)}
                     </h1>
 
-                    {/* Inline Total Spent & Income figures */}
+                    {/* Inline Digital Spent & Received figures */}
                     <div className="flex items-center gap-6 sm:gap-8">
                       <div>
                         <span className="text-[11px] uppercase tracking-wider text-muted-foreground block">
-                          Total Spent
+                          UPI / Card / Bank Spent
                         </span>
                         <span className="text-lg sm:text-xl font-semibold tabular-mono text-status-overspend">
-                          {monthlyReport?.totalExpenseFormatted || "₹0.00"}
+                          {formatINR(digitalMonthMetrics.spentPaise, true)}
                         </span>
                       </div>
                       <div className="h-8 w-px bg-black/10 dark:bg-white/10" />
                       <div>
                         <span className="text-[11px] uppercase tracking-wider text-muted-foreground block">
-                          Income
+                          Received
                         </span>
                         <span className="text-lg sm:text-xl font-semibold tabular-mono text-status-safe">
-                          {monthlyReport?.totalIncomeFormatted || "₹0.00"}
+                          {formatINR(digitalMonthMetrics.receivedPaise, true)}
                         </span>
                       </div>
                     </div>
                   </div>
                 </div>
 
-                {/* Account Balances Strip */}
-                {accounts.length > 0 && (
-                  <div className="flex flex-wrap items-center gap-2 pt-1">
-                    {accounts.map((acc) => (
-                      <div
-                        key={acc.id}
-                        className="inline-flex items-center gap-2 px-3 py-1.5 rounded-2xl vellum-pill text-xs"
-                      >
-                        <span className="text-muted-foreground">{acc.name}</span>
-                        <span className="font-semibold tabular-mono text-foreground">
-                          {formatINR(acc.balancePaise || "0", true)}
-                        </span>
-                      </div>
-                    ))}
+                {/* Quick Actions + Pool Balances Strip */}
+                <div className="flex flex-wrap items-center gap-2 pt-1">
+                  <motion.button
+                    type="button"
+                    whileTap={{ scale: 0.96 }}
+                    onClick={() => handleOpenAddMoney("upi")}
+                    className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-2xl vellum-cta text-xs font-semibold"
+                  >
+                    <Plus className="w-3.5 h-3.5" />
+                    <span>Add Money / Received</span>
+                  </motion.button>
+
+                  <motion.button
+                    type="button"
+                    whileTap={{ scale: 0.96 }}
+                    onClick={() => {
+                      setSetupIsEditing(true);
+                      setSetupModalOpen(true);
+                    }}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-2xl vellum-pill text-xs font-medium text-foreground hover:opacity-90"
+                  >
+                    <SlidersHorizontal className="w-3.5 h-3.5 text-muted-foreground" />
+                    <span>Edit Starting Balance</span>
+                  </motion.button>
+
+                  <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-2xl vellum-pill text-xs">
+                    <Landmark className="w-3.5 h-3.5 text-status-safe" />
+                    <span className="text-muted-foreground">Bank Start</span>
+                    <span className="font-semibold tabular-mono text-foreground">
+                      {formatINR(poolBalances.bankOpeningPaise, true)}
+                    </span>
                   </div>
-                )}
+
+                  <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-2xl vellum-pill text-xs">
+                    <Wallet className="w-3.5 h-3.5 text-status-warning" />
+                    <span className="text-muted-foreground">Cash Wallet</span>
+                    <span className="font-semibold tabular-mono text-foreground">
+                      {formatINR(poolBalances.cashBalancePaise, true)}
+                    </span>
+                  </div>
+                </div>
               </section>
             )}
 
@@ -367,6 +473,115 @@ export default function DashboardPage() {
               dailySpend={monthlyReport?.dailySpend || []}
             />
 
+            {/* Separate Cash Wallet & Cash Expenses Section */}
+            <section aria-label="Cash wallet and expenses" className="vellum-surface rounded-3xl p-5 sm:p-6 space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div className="flex items-center gap-3">
+                  <div className="w-10 h-10 rounded-2xl vellum-pill flex items-center justify-center text-status-warning shrink-0">
+                    <Wallet className="w-4 h-4" />
+                  </div>
+                  <div>
+                    <h2 className="font-serif text-xl sm:text-2xl text-foreground tracking-tight">
+                      Cash Wallet &amp; Cash Expenses
+                    </h2>
+                    <p className="text-[11px] text-muted-foreground">
+                      Separate from Bank / UPI / Card &middot; Cash Balance:{" "}
+                      <span className="font-semibold tabular-mono text-foreground">
+                        {formatINR(poolBalances.cashBalancePaise, true)}
+                      </span>
+                      {" "}&middot; Month Cash Spent:{" "}
+                      <span className="font-semibold tabular-mono text-status-overspend">
+                        {formatINR(digitalMonthMetrics.cashSpentPaise, true)}
+                      </span>
+                    </p>
+                  </div>
+                </div>
+
+                <div className="flex items-center gap-2">
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    onClick={() => handleOpenAddMoney("cash")}
+                    className="h-8 rounded-xl text-xs gap-1"
+                  >
+                    <Plus className="w-3.5 h-3.5" />
+                    <span>Add Cash</span>
+                  </Button>
+                  <Button
+                    type="button"
+                    size="sm"
+                    onClick={handleOpenCashExpense}
+                    className="h-8 rounded-xl text-xs gap-1"
+                  >
+                    <Plus className="w-3.5 h-3.5" />
+                    <span>Cash Expense</span>
+                  </Button>
+                </div>
+              </div>
+
+              {cashMonthTransactions.length === 0 ? (
+                <p className="text-xs text-muted-foreground py-2">
+                  No cash entries for <span className="tabular-mono">{selectedMonth}</span>. Log pocket cash spending here without touching your Bank / UPI balance.
+                </p>
+              ) : (
+                <div className="rounded-2xl vellum-inset-track divide-y divide-black/[0.05] dark:divide-white/[0.06] overflow-hidden">
+                  {cashMonthTransactions.map((tx) => {
+                    const isOutflow = ["expense", "lent", "repayment_made"].includes(tx.type);
+                    return (
+                      <div
+                        key={tx.id}
+                        className="group flex items-center justify-between gap-3 px-4 py-2.5 hover:bg-black/[0.02] dark:hover:bg-white/[0.03] transition-colors"
+                      >
+                        <div className="min-w-0">
+                          <p className="text-xs font-medium text-foreground truncate">
+                            {tx.note || tx.person || tx.categoryName || "Cash entry"}
+                          </p>
+                          <p className="text-[10px] text-muted-foreground tabular-mono">
+                            {new Date(tx.date).toLocaleDateString("en-IN", {
+                              day: "2-digit",
+                              month: "short",
+                            })}{" "}
+                            &middot; {tx.person ? tx.person : tx.categoryName || "Cash"}
+                          </p>
+                        </div>
+
+                        <div className="flex items-center gap-2 shrink-0">
+                          <div className="flex items-center gap-1 opacity-100 sm:opacity-0 sm:group-hover:opacity-100 transition-opacity">
+                            <button
+                              type="button"
+                              onClick={() => handleOpenEdit(tx)}
+                              aria-label="Edit cash entry"
+                              className="p-1 rounded-lg vellum-pill text-muted-foreground hover:text-foreground"
+                            >
+                              <Edit2 className="w-3 h-3" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleDeleteTx(tx)}
+                              aria-label="Delete cash entry"
+                              className="p-1 rounded-lg vellum-pill text-muted-foreground hover:text-status-overspend"
+                            >
+                              <Trash2 className="w-3 h-3" />
+                            </button>
+                          </div>
+                          <span
+                            className={cn(
+                              "text-xs font-semibold tabular-mono min-w-[72px] text-right",
+                              isOutflow ? "text-foreground" : "text-status-safe"
+                            )}
+                          >
+                            {isOutflow ? "-" : "+"}
+                            {formatINR(tx.amount)}
+                          </span>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </section>
+
             {/* Filter Tabs & Active Category Indicator */}
             <section aria-label="Transaction ledger" className="space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-3">
@@ -375,9 +590,10 @@ export default function DashboardPage() {
                   onValueChange={(v) => setActiveTab(v as FilterTab)}
                 >
                   <TabsList>
-                    <TabsTrigger value="all">All</TabsTrigger>
+                    <TabsTrigger value="digital">Bank · UPI · Card</TabsTrigger>
                     <TabsTrigger value="expense">Expenses</TabsTrigger>
-                    <TabsTrigger value="income">Income</TabsTrigger>
+                    <TabsTrigger value="income">Received</TabsTrigger>
+                    <TabsTrigger value="all">All</TabsTrigger>
                   </TabsList>
                 </Tabs>
 
@@ -505,8 +721,8 @@ export default function DashboardPage() {
                                         </span>
                                       </span>
                                       <span>&middot;</span>
-                                      <span className="truncate">
-                                        {tx.accountName || "Account"}
+                                      <span className="px-1.5 py-0.5 rounded-md vellum-pill text-[10px] font-semibold uppercase tracking-wide text-foreground">
+                                        {MODE_LABELS[tx.paymentMethod || "bank"]}
                                       </span>
                                     </div>
                                   </div>
@@ -589,6 +805,16 @@ export default function DashboardPage() {
         categories={categories}
         onTransactionCreated={() => loadDashboardData()}
         onTransactionUpdated={() => loadDashboardData()}
+      />
+
+      {/* First-Time / Edit Starting Balances Modal */}
+      <InitialSetupModal
+        open={setupModalOpen}
+        isEditing={setupIsEditing}
+        initialBankBalance={(Number(poolBalances.bankOpeningPaise) / 100).toFixed(2)}
+        initialCashBalance={(Number(poolBalances.cashOpeningPaise) / 100).toFixed(2)}
+        onClose={() => setSetupModalOpen(false)}
+        onSaved={() => loadDashboardData()}
       />
 
       {/* Undo Delete Toast */}

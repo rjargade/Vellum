@@ -9,11 +9,14 @@ import { Input } from "@/components/ui/input";
 import { Select } from "@/components/ui/select";
 import { cn } from "@/lib/utils";
 import type { TransactionType } from "@/lib/finance";
+import type { PaymentMethod } from "@/lib/local-store";
 import { BillScannerModal } from "./bill-scanner-modal";
+import { Smartphone, Landmark, CreditCard, Banknote } from "lucide-react";
 
 export interface PreFillData {
   amount?: string;
   type?: TransactionType;
+  paymentMethod?: PaymentMethod;
   categoryId?: string;
   accountId?: string;
   date?: string;
@@ -25,6 +28,7 @@ export interface PreFillData {
 export interface EditableTransaction {
   id: string;
   accountId: string;
+  paymentMethod?: PaymentMethod;
   categoryId?: string | null;
   date: string;
   type: TransactionType;
@@ -52,11 +56,22 @@ const TRANSACTION_TYPES: Array<{
   label: string;
 }> = [
   { key: "expense", label: "Expense" },
-  { key: "income", label: "Income" },
+  { key: "income", label: "Received" },
   { key: "lent", label: "Lent" },
   { key: "borrowed", label: "Borrowed" },
   { key: "repayment_received", label: "Repaid In" },
   { key: "repayment_made", label: "Repaid Out" },
+];
+
+const PAYMENT_MODES: Array<{
+  key: PaymentMethod;
+  label: string;
+  icon: React.ComponentType<{ className?: string }>;
+}> = [
+  { key: "upi", label: "UPI", icon: Smartphone },
+  { key: "bank", label: "Bank Transfer", icon: Landmark },
+  { key: "card", label: "Card", icon: CreditCard },
+  { key: "cash", label: "Cash", icon: Banknote },
 ];
 
 export function QuickAddSheet({
@@ -79,6 +94,7 @@ export function QuickAddSheet({
   };
 
   const [type, setType] = React.useState<TransactionType>("expense");
+  const [paymentMethod, setPaymentMethod] = React.useState<PaymentMethod>("upi");
   const [amount, setAmount] = React.useState("");
   const [categoryId, setCategoryId] = React.useState("");
   const [accountId, setAccountId] = React.useState("");
@@ -99,12 +115,33 @@ export function QuickAddSheet({
     "camera"
   );
 
+  const resolveAccountForMode = React.useCallback(
+    (mode: PaymentMethod) => {
+      if (mode === "cash") {
+        const cashAcc = accounts.find(
+          (a) => a.id === "acc-cash" || a.type === "cash"
+        );
+        return cashAcc?.id || "acc-cash";
+      }
+      const bankAcc = accounts.find(
+        (a) => a.id === "acc-bank" || (a.type !== "cash" && a.id !== "acc-cash")
+      );
+      return bankAcc?.id || "acc-bank";
+    },
+    [accounts]
+  );
+
+  const handleSelectPaymentMethod = (mode: PaymentMethod) => {
+    setPaymentMethod(mode);
+    setAccountId(resolveAccountForMode(mode));
+  };
+
   // Set default account and category when available
   React.useEffect(() => {
     if (accounts.length > 0 && !accountId) {
-      setAccountId(accounts[0].id);
+      setAccountId(resolveAccountForMode(paymentMethod));
     }
-  }, [accounts, accountId]);
+  }, [accounts, accountId, paymentMethod, resolveAccountForMode]);
 
   React.useEffect(() => {
     if (categories.length > 0 && !categoryId) {
@@ -119,6 +156,10 @@ export function QuickAddSheet({
   React.useEffect(() => {
     if (editingTransaction) {
       setType(editingTransaction.type);
+      const inferredMode: PaymentMethod =
+        editingTransaction.paymentMethod ||
+        (editingTransaction.accountId === "acc-cash" ? "cash" : "upi");
+      setPaymentMethod(inferredMode);
       setAmount(editingTransaction.amount);
       setAccountId(editingTransaction.accountId);
       setCategoryId(editingTransaction.categoryId || "");
@@ -135,6 +176,10 @@ export function QuickAddSheet({
     if (prefill && !editingTransaction) {
       if (prefill.amount) setAmount(prefill.amount);
       if (prefill.type) setType(prefill.type);
+      if (prefill.paymentMethod) {
+        setPaymentMethod(prefill.paymentMethod);
+        setAccountId(resolveAccountForMode(prefill.paymentMethod));
+      }
       if (prefill.categoryId) setCategoryId(prefill.categoryId);
       if (prefill.accountId) setAccountId(prefill.accountId);
       if (prefill.date) setDate(prefill.date);
@@ -142,7 +187,7 @@ export function QuickAddSheet({
       if (prefill.note) setNote(prefill.note);
       if (prefill.source) setSource(prefill.source);
     }
-  }, [prefill, editingTransaction]);
+  }, [prefill, editingTransaction, resolveAccountForMode]);
 
   const isPeopleTx = [
     "lent",
@@ -158,6 +203,8 @@ export function QuickAddSheet({
     setErrorMsg(null);
     setSource("manual");
     setType("expense");
+    setPaymentMethod("upi");
+    setAccountId(resolveAccountForMode("upi"));
     setDate(new Date().toISOString().split("T")[0]);
   };
 
@@ -165,13 +212,14 @@ export function QuickAddSheet({
     if (e) e.preventDefault();
     setErrorMsg(null);
 
-    const cleanAmount = amount.replace(/[^0.0-9]/g, "");
+    const cleanAmount = amount.replace(/[^0-9.]/g, "");
     if (!cleanAmount || parseFloat(cleanAmount) <= 0) {
       setErrorMsg("Please enter a valid amount greater than ₹0");
       return;
     }
 
-    if (!accountId) {
+    const finalAccountId = accountId || resolveAccountForMode(paymentMethod);
+    if (!finalAccountId) {
       setErrorMsg("Please select an account");
       return;
     }
@@ -187,7 +235,8 @@ export function QuickAddSheet({
     }
 
     const payload = {
-      accountId,
+      accountId: finalAccountId,
+      paymentMethod,
       categoryId: isPeopleTx ? null : categoryId,
       date: new Date(date).toISOString(),
       type,
@@ -403,25 +452,72 @@ export function QuickAddSheet({
             </div>
           )}
 
-          {/* Account and Date */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div className="space-y-1.5">
+          {/* Payment Mode Selector (UPI / Bank / Card -> Bank Balance; Cash -> Cash Wallet) */}
+          <div className="space-y-1.5">
+            <div className="flex items-center justify-between gap-2">
               <label className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
-                Account
+                Payment Mode
               </label>
-              <Select
-                value={accountId}
-                onChange={(e) => setAccountId(e.target.value)}
-              >
-                {accounts.map((acc) => (
-                  <option key={acc.id} value={acc.id}>
-                    {acc.name}
-                  </option>
-                ))}
-              </Select>
+              <span className="text-[10px] text-muted-foreground">
+                {paymentMethod === "cash"
+                  ? "Separate Cash Wallet"
+                  : type === "income" || type === "borrowed" || type === "repayment_received"
+                  ? "Adds to Bank Balance"
+                  : "Deducts from Bank Balance"}
+              </span>
             </div>
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
+              {PAYMENT_MODES.map((m) => {
+                const Icon = m.icon;
+                const isSelected = paymentMethod === m.key;
+                return (
+                  <motion.button
+                    key={m.key}
+                    type="button"
+                    whileTap={{ scale: 0.96 }}
+                    onClick={() => handleSelectPaymentMethod(m.key)}
+                    className={cn(
+                      "flex items-center justify-center gap-1.5 py-2 px-2 rounded-xl text-xs font-medium transition-colors",
+                      isSelected
+                        ? "vellum-cta font-semibold"
+                        : "vellum-pill text-foreground hover:opacity-90"
+                    )}
+                  >
+                    <Icon className="w-3.5 h-3.5 shrink-0" />
+                    <span>{m.label}</span>
+                  </motion.button>
+                );
+              })}
+            </div>
+          </div>
 
-            <div className="space-y-1.5">
+          {/* Account (only if user added extra custom accounts) & Date */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            {accounts.length > 2 && (
+              <div className="space-y-1.5">
+                <label className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+                  Account Pool
+                </label>
+                <Select
+                  value={accountId}
+                  onChange={(e) => {
+                    const val = e.target.value;
+                    setAccountId(val);
+                    const acc = accounts.find((a) => a.id === val);
+                    if (acc?.type === "cash") setPaymentMethod("cash");
+                    else if (paymentMethod === "cash") setPaymentMethod("bank");
+                  }}
+                >
+                  {accounts.map((acc) => (
+                    <option key={acc.id} value={acc.id}>
+                      {acc.name}
+                    </option>
+                  ))}
+                </Select>
+              </div>
+            )}
+
+            <div className={cn("space-y-1.5", accounts.length <= 2 && "sm:col-span-2")}>
               <label className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
                 Date
               </label>
@@ -482,6 +578,10 @@ export function QuickAddSheet({
           if (prefillData.date) setDate(prefillData.date);
           if (prefillData.note) setNote(prefillData.note);
           if (prefillData.source) setSource(prefillData.source);
+          if (prefillData.source === "upi_screenshot") {
+            setPaymentMethod("upi");
+            setAccountId(resolveAccountForMode("upi"));
+          }
           if (warnings && warnings.length > 0) {
             setErrorMsg(`Note: ${warnings.join(". ")}`);
           }

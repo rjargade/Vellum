@@ -23,9 +23,12 @@ import {
   type ExcelSummaryData,
 } from "./excel-service";
 
+export type PaymentMethod = "upi" | "bank" | "card" | "cash";
+
 export interface StoredTransaction {
   id: string;
   accountId: string;
+  paymentMethod?: PaymentMethod;
   categoryId?: string | null;
   date: string; // ISO string
   type: TransactionType;
@@ -62,13 +65,12 @@ const STORAGE_KEYS = {
   USER_PROFILE: "spendwise_user_profile_v2",
   LINKED_FILE_NAME: "spendwise_linked_excel_name",
   ANTHROPIC_KEY: "spendwise_anthropic_api_key",
+  SETUP_DONE: "vellum_initial_setup_v1",
 };
 
 export const DEFAULT_ACCOUNTS: StoredAccount[] = [
-  { id: "acc-bank", name: "Bank Account (Primary)", type: "bank", initialBalance: "0.00" },
-  { id: "acc-upi", name: "UPI (GPay / PhonePe)", type: "upi", initialBalance: "0.00" },
+  { id: "acc-bank", name: "Bank / Digital Balance", type: "bank", initialBalance: "0.00" },
   { id: "acc-cash", name: "Cash Wallet", type: "cash", initialBalance: "0.00" },
-  { id: "acc-card", name: "Credit Card", type: "credit_card", initialBalance: "0.00" },
 ];
 
 export const DEFAULT_CATEGORIES: StoredCategory[] = [
@@ -126,13 +128,29 @@ export const localStore = {
     return rawTxs
       .map((tx) => {
         const cat = tx.categoryId ? catMap.get(tx.categoryId) : undefined;
-        const acc = accMap.get(tx.accountId);
+        // Map legacy acc-upi / acc-card into unified Bank / Digital pool while preserving paymentMethod
+        const resolvedAccountId =
+          tx.accountId === "acc-upi" || tx.accountId === "acc-card"
+            ? "acc-bank"
+            : tx.accountId;
+        const acc = accMap.get(resolvedAccountId) || accMap.get(tx.accountId);
+        const inferredMethod: PaymentMethod =
+          tx.paymentMethod ||
+          (tx.accountId === "acc-cash" || acc?.type === "cash"
+            ? "cash"
+            : tx.accountId === "acc-upi" || acc?.type === "upi"
+            ? "upi"
+            : tx.accountId === "acc-card" || acc?.type === "credit_card"
+            ? "card"
+            : "bank");
         return {
           ...tx,
+          accountId: resolvedAccountId,
+          paymentMethod: inferredMethod,
           categoryName: cat?.name || (tx.person ? `Split with ${tx.person}` : "Uncategorized"),
           categoryIcon: cat?.icon || "HandCoins",
           categoryColor: cat?.color || "#94A3B8",
-          accountName: acc?.name || "Primary Account",
+          accountName: acc?.name || "Bank / Digital Balance",
         };
       })
       .sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
@@ -187,25 +205,121 @@ export const localStore = {
       return DEFAULT_ACCOUNTS;
     }
 
-    // One-time migration: clear legacy sample balances (25000/5000/2000) so users start at 0
-    if (typeof window !== "undefined" && !localStorage.getItem("vellum_zero_init_v1")) {
-      const hasLegacyDefaults =
-        accs.length === 4 &&
-        accs[0]?.id === "acc-bank" &&
-        accs[0]?.initialBalance === "25000.00" &&
-        accs[1]?.id === "acc-upi" &&
-        accs[1]?.initialBalance === "5000.00" &&
-        accs[2]?.id === "acc-cash" &&
-        accs[2]?.initialBalance === "2000.00";
+    // One-time migration: unify untouched default UPI/Card/Bank accounts into Bank / Digital + Cash Wallet
+    if (typeof window !== "undefined" && !localStorage.getItem("vellum_pool_accounts_v2")) {
+      const bankAcc = accs.find((a) => a.id === "acc-bank");
+      const cashAcc = accs.find((a) => a.id === "acc-cash");
+      const extraCustom = accs.filter(
+        (a) => !["acc-bank", "acc-upi", "acc-cash", "acc-card"].includes(a.id)
+      );
+      const upiBal = rupeesToPaise(accs.find((a) => a.id === "acc-upi")?.initialBalance || "0");
+      const cardBal = rupeesToPaise(accs.find((a) => a.id === "acc-card")?.initialBalance || "0");
+      const legacyUntouchedDefaults =
+        bankAcc?.initialBalance === "25000.00" &&
+        accs.find((a) => a.id === "acc-upi")?.initialBalance === "5000.00" &&
+        cashAcc?.initialBalance === "2000.00";
 
-      if (hasLegacyDefaults) {
-        accs = DEFAULT_ACCOUNTS;
-        setLocalItem(STORAGE_KEYS.ACCOUNTS, accs);
-      }
+      const bankStartPaise = legacyUntouchedDefaults
+        ? 0n
+        : rupeesToPaise(bankAcc?.initialBalance || "0") + upiBal + cardBal;
+      const cashStartPaise = legacyUntouchedDefaults
+        ? 0n
+        : rupeesToPaise(cashAcc?.initialBalance || "0");
+
+      accs = [
+        {
+          id: "acc-bank",
+          name: "Bank / Digital Balance",
+          type: "bank",
+          initialBalance: paiseToRupees(bankStartPaise).toFixed(2),
+        },
+        {
+          id: "acc-cash",
+          name: "Cash Wallet",
+          type: "cash",
+          initialBalance: paiseToRupees(cashStartPaise).toFixed(2),
+        },
+        ...extraCustom,
+      ];
+      setLocalItem(STORAGE_KEYS.ACCOUNTS, accs);
       localStorage.setItem("vellum_zero_init_v1", "1");
+      localStorage.setItem("vellum_pool_accounts_v2", "1");
     }
 
     return accs;
+  },
+
+  isSetupComplete(): boolean {
+    if (typeof window === "undefined") return true;
+    return localStorage.getItem(STORAGE_KEYS.SETUP_DONE) === "1";
+  },
+
+  markSetupSkipped(): void {
+    if (typeof window === "undefined") return;
+    localStorage.setItem(STORAGE_KEYS.SETUP_DONE, "1");
+  },
+
+  completeInitialSetup(bankBalance: string, cashBalance: string): void {
+    const bankPaise = rupeesToPaise(bankBalance || "0");
+    const cashPaise = rupeesToPaise(cashBalance || "0");
+    const accs = this.getAccounts();
+    const updated = accs.map((a) => {
+      if (a.id === "acc-bank") {
+        return { ...a, initialBalance: (Number(bankPaise) / 100).toFixed(2) };
+      }
+      if (a.id === "acc-cash") {
+        return { ...a, initialBalance: (Number(cashPaise) / 100).toFixed(2) };
+      }
+      return a;
+    });
+    setLocalItem(STORAGE_KEYS.ACCOUNTS, updated);
+    if (typeof window !== "undefined") {
+      localStorage.setItem(STORAGE_KEYS.SETUP_DONE, "1");
+    }
+    this.triggerAutoSaveToExcel();
+  },
+
+  getPoolBalances() {
+    const accs = this.getAccounts();
+    const txs = this.getTransactions();
+
+    let bankOpeningPaise = 0n;
+    let cashOpeningPaise = 0n;
+    let bankDeltaPaise = 0n;
+    let cashDeltaPaise = 0n;
+
+    for (const a of accs) {
+      if (a.type === "cash" || a.id === "acc-cash") {
+        cashOpeningPaise += rupeesToPaise(a.initialBalance || "0");
+      } else {
+        bankOpeningPaise += rupeesToPaise(a.initialBalance || "0");
+      }
+    }
+
+    for (const t of txs) {
+      const amt = rupeesToPaise(t.amount);
+      const isInflow =
+        t.type === "income" ||
+        t.type === "borrowed" ||
+        t.type === "repayment_received";
+      const signedAmt = isInflow ? amt : -amt;
+      const isCash = t.paymentMethod === "cash" || t.accountId === "acc-cash";
+      if (isCash) {
+        cashDeltaPaise += signedAmt;
+      } else {
+        bankDeltaPaise += signedAmt;
+      }
+    }
+
+    const bankBalancePaise = bankOpeningPaise + bankDeltaPaise;
+    const cashBalancePaise = cashOpeningPaise + cashDeltaPaise;
+    return {
+      bankOpeningPaise,
+      bankBalancePaise,
+      cashOpeningPaise,
+      cashBalancePaise,
+      totalBalancePaise: bankBalancePaise + cashBalancePaise,
+    };
   },
 
   addAccount(acc: Omit<StoredAccount, "id">): StoredAccount {
@@ -225,7 +339,8 @@ export const localStore = {
     const accs = this.getAccounts();
     const idx = accs.findIndex((a) => a.id === id);
     if (idx === -1) return null;
-    const p = rupeesToPaise(initialBalance || "0");
+    const cleaned = String(initialBalance || "0").replace(/,/g, "").trim() || "0";
+    const p = rupeesToPaise(cleaned);
     accs[idx] = { ...accs[idx], initialBalance: (Number(p) / 100).toFixed(2) };
     setLocalItem(STORAGE_KEYS.ACCOUNTS, accs);
     this.triggerAutoSaveToExcel();
@@ -424,12 +539,19 @@ export const localStore = {
     const totals = this.getTotals();
     const monthly = this.getMonthlyReport();
 
+    const methodLabelMap: Record<PaymentMethod, string> = {
+      upi: "Bank · UPI",
+      card: "Bank · Card",
+      bank: "Bank · Transfer",
+      cash: "Cash Wallet",
+    };
+
     const excelTxs: ExcelTransactionRow[] = txs.map((t) => ({
       id: t.id,
       date: t.date,
       type: t.type,
       category: t.categoryName || "General",
-      account: t.accountName || "Account",
+      account: t.paymentMethod ? methodLabelMap[t.paymentMethod] : t.accountName || "Account",
       amount: paiseToRupees(rupeesToPaise(t.amount)),
       person: t.person,
       note: t.note,
@@ -611,10 +733,18 @@ export const localStore = {
         const cat = categories.find(
           (c) => c.name.toLowerCase() === raw.category.toLowerCase()
         );
-        // Match account
-        const acc = accounts.find(
-          (a) => a.name.toLowerCase() === raw.account.toLowerCase()
-        );
+        // Match account & infer paymentMethod
+        const rawAccLower = (raw.account || "").toLowerCase();
+        let inferredMode: PaymentMethod = "bank";
+        if (rawAccLower.includes("cash")) inferredMode = "cash";
+        else if (rawAccLower.includes("upi")) inferredMode = "upi";
+        else if (rawAccLower.includes("card")) inferredMode = "card";
+
+        const acc =
+          accounts.find((a) => a.name.toLowerCase() === rawAccLower) ||
+          accounts.find((a) =>
+            inferredMode === "cash" ? a.id === "acc-cash" || a.type === "cash" : a.id === "acc-bank" || a.type === "bank"
+          );
 
         currentTxs.push({
           id: raw.id,
@@ -623,6 +753,7 @@ export const localStore = {
           amount: raw.amount.toFixed(2),
           categoryId: cat?.id || null,
           accountId: acc?.id || defaultAccId,
+          paymentMethod: inferredMode,
           person: raw.person,
           note: raw.note,
           source: raw.source || "excel_import",
@@ -671,6 +802,8 @@ export const localStore = {
     localStorage.removeItem(STORAGE_KEYS.CATEGORIES);
     localStorage.removeItem(STORAGE_KEYS.USER_PROFILE);
     localStorage.removeItem(STORAGE_KEYS.LINKED_FILE_NAME);
+    localStorage.removeItem(STORAGE_KEYS.SETUP_DONE);
+    localStorage.removeItem("vellum_pool_accounts_v2");
     clearLinkedFileHandle();
   },
 };

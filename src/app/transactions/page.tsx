@@ -22,8 +22,15 @@ import {
   Edit2,
   Calendar,
 } from "lucide-react";
-import type { StoredTransaction } from "@/lib/local-store";
+import type { PaymentMethod, StoredTransaction } from "@/lib/local-store";
 import { cn } from "@/lib/utils";
+
+const MODE_LABELS: Record<PaymentMethod, string> = {
+  upi: "UPI",
+  bank: "Bank",
+  card: "Card",
+  cash: "Cash",
+};
 
 export default function TransactionsPage() {
   const [transactions, setTransactions] = React.useState<StoredTransaction[]>(
@@ -78,6 +85,7 @@ export default function TransactionsPage() {
     setEditingTx({
       id: tx.id,
       accountId: tx.accountId,
+      paymentMethod: tx.paymentMethod,
       categoryId: tx.categoryId,
       date: tx.date,
       type: tx.type,
@@ -107,6 +115,7 @@ export default function TransactionsPage() {
     const { localStore } = await import("@/lib/local-store");
     localStore.addTransaction({
       accountId: deletedBackup.accountId,
+      paymentMethod: deletedBackup.paymentMethod,
       categoryId: deletedBackup.categoryId,
       date: deletedBackup.date,
       type: deletedBackup.type,
@@ -130,8 +139,15 @@ export default function TransactionsPage() {
     }
     if (selectedCategory !== "all" && tx.categoryId !== selectedCategory)
       return false;
-    if (selectedAccount !== "all" && tx.accountId !== selectedAccount)
-      return false;
+    if (selectedAccount !== "all") {
+      if (selectedAccount === "digital") {
+        if (tx.paymentMethod === "cash" || tx.accountId === "acc-cash") return false;
+      } else if (["upi", "bank", "card", "cash"].includes(selectedAccount)) {
+        if (tx.paymentMethod !== selectedAccount) return false;
+      } else if (tx.accountId !== selectedAccount) {
+        return false;
+      }
+    }
     if (searchQuery.trim()) {
       const query = searchQuery.toLowerCase();
       const matchNote = tx.note?.toLowerCase().includes(query);
@@ -251,19 +267,26 @@ export default function TransactionsPage() {
 
           <div>
             <label className="text-[10px] uppercase tracking-wider font-semibold text-muted-foreground block mb-1">
-              Account
+              Payment Mode
             </label>
             <Select
               value={selectedAccount}
               onChange={(e) => setSelectedAccount(e.target.value)}
               className="h-10 text-xs"
             >
-              <option value="all">All Accounts</option>
-              {accounts.map((a) => (
-                <option key={a.id} value={a.id}>
-                  {a.name}
-                </option>
-              ))}
+              <option value="all">All Modes (Bank &amp; Cash)</option>
+              <option value="digital">Bank · UPI · Card Only</option>
+              <option value="upi">UPI Only</option>
+              <option value="bank">Bank Transfer Only</option>
+              <option value="card">Card Only</option>
+              <option value="cash">Cash Wallet Only</option>
+              {accounts
+                .filter((a) => !["acc-bank", "acc-cash"].includes(a.id))
+                .map((a) => (
+                  <option key={a.id} value={a.id}>
+                    {a.name}
+                  </option>
+                ))}
             </Select>
           </div>
         </div>
@@ -352,7 +375,7 @@ export default function TransactionsPage() {
                                     : tx.categoryName || "General"}
                                 </span>
                                 <Badge variant="outline" className="text-[10px] py-0 px-2">
-                                  {tx.accountName || "Account"}
+                                  {MODE_LABELS[tx.paymentMethod || "bank"]}
                                 </Badge>
                               </div>
                               {tx.note && (
