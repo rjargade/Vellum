@@ -25,11 +25,6 @@ export default function HomePage() {
       </header>
 
       <section className="max-w-3xl mx-auto text-center my-auto py-16 space-y-6">
-        <div className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full vellum-pill text-xs font-medium text-muted-foreground">
-          <FileSpreadsheet className="w-3.5 h-3.5 text-status-safe" />
-          <span>Local-First &middot; Direct Excel Auto-Append &middot; Offline Ready</span>
-        </div>
-
         <h1 className="font-serif text-5xl sm:text-7xl tracking-tight leading-[1.05] text-foreground">
           A tactile ledger for daily expenses &amp; personal splits.
         </h1>
