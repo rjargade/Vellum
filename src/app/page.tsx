@@ -46,11 +46,6 @@ export default function HomePage() {
               Launch Vellum Ledger <ArrowRight className="w-4 h-4 ml-2" />
             </Button>
           </Link>
-          <Link href="/design-preview">
-            <Button size="lg" variant="outline" className="rounded-2xl px-6">
-              Design System
-            </Button>
-          </Link>
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 pt-10 text-left max-w-3xl mx-auto">
