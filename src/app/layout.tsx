@@ -9,6 +9,7 @@ import { ThemeProvider } from "@/components/theme-provider";
 import { SmoothScrollProvider } from "@/components/smooth-scroll-provider";
 import { MotionConfigProvider } from "@/components/motion-config-provider";
 import { PwaRegister } from "@/components/pwa-register";
+import { GoogleAnalytics } from "@/components/google-analytics";
 
 const instrumentSerif = Instrument_Serif({
   subsets: ["latin"],
@@ -91,6 +92,7 @@ export default function RootLayout({
               </div>
 
               <div className="relative z-10 flex min-h-screen flex-col">
+                <GoogleAnalytics />
                 <PwaRegister />
                 {children}
               </div>
