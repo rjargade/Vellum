@@ -12,7 +12,15 @@ import { cn } from "@/lib/utils";
 import type { TransactionType } from "@/lib/finance";
 import type { PaymentMethod } from "@/lib/local-store";
 import { cleanRupeeInput, isPeopleType } from "@/lib/ledger-helpers";
-import { Smartphone, Landmark, CreditCard, Banknote } from "lucide-react";
+import {
+  Smartphone,
+  Landmark,
+  CreditCard,
+  Banknote,
+  FileSpreadsheet,
+  FolderOpen,
+  FilePlus2,
+} from "lucide-react";
 
 const BillScannerModal = dynamic(
   () => import("./bill-scanner-modal").then((m) => m.BillScannerModal),
@@ -116,10 +124,74 @@ export function QuickAddSheet({
   const [isSubmitting, setIsSubmitting] = React.useState(false);
   const [errorMsg, setErrorMsg] = React.useState<string | null>(null);
 
+  const [linkedExcelName, setLinkedExcelName] = React.useState<string | null>(null);
+  const [checkingExcel, setCheckingExcel] = React.useState(true);
+  const [excelActionBusy, setExcelActionBusy] = React.useState(false);
+  const [excelGateError, setExcelGateError] = React.useState<string | null>(null);
+
   const [scannerOpen, setScannerOpen] = React.useState(false);
   const [scannerMode, setScannerMode] = React.useState<"camera" | "upload">(
     "camera"
   );
+
+  // Verify linked Excel workbook before allowing new transaction entries
+  React.useEffect(() => {
+    if (!open) return;
+    let active = true;
+    const verifyExcel = async () => {
+      setCheckingExcel(true);
+      setExcelGateError(null);
+      try {
+        const { localStore } = await import("@/lib/local-store");
+        const name = await localStore.getLinkedExcelFileName();
+        if (active) setLinkedExcelName(name);
+      } finally {
+        if (active) setCheckingExcel(false);
+      }
+    };
+    verifyExcel();
+    window.addEventListener("vellum-excel-linked", verifyExcel);
+    return () => {
+      active = false;
+      window.removeEventListener("vellum-excel-linked", verifyExcel);
+    };
+  }, [open]);
+
+  const handleGateAttachExcel = async () => {
+    setExcelGateError(null);
+    try {
+      setExcelActionBusy(true);
+      const { localStore } = await import("@/lib/local-store");
+      const res = await localStore.attachLocalExcelFile();
+      if (res) {
+        localStore.markSetupSkipped();
+        setLinkedExcelName(res.fileName);
+        onTransactionUpdated?.(null);
+      }
+    } catch (err: any) {
+      setExcelGateError(err?.message || "Failed to attach existing Excel file.");
+    } finally {
+      setExcelActionBusy(false);
+    }
+  };
+
+  const handleGateCreateExcel = async () => {
+    setExcelGateError(null);
+    try {
+      setExcelActionBusy(true);
+      const { localStore } = await import("@/lib/local-store");
+      const name = await localStore.linkLocalExcelFile();
+      if (name) {
+        localStore.markSetupSkipped();
+        setLinkedExcelName(name);
+        onTransactionUpdated?.(null);
+      }
+    } catch (err: any) {
+      setExcelGateError(err?.message || "Failed to create Excel workbook.");
+    } finally {
+      setExcelActionBusy(false);
+    }
+  };
 
   const resolveAccountForMode = React.useCallback(
     (mode: PaymentMethod) => {
@@ -251,6 +323,17 @@ export function QuickAddSheet({
       setIsSubmitting(true);
       const { localStore } = await import("@/lib/local-store");
 
+      if (!editingTransaction) {
+        const activeExcel = await localStore.getLinkedExcelFileName();
+        if (!activeExcel) {
+          setLinkedExcelName(null);
+          setErrorMsg(
+            "Please attach or create an Excel (.xlsx) workbook before adding any transaction."
+          );
+          return;
+        }
+      }
+
       if (editingTransaction) {
         const updated = localStore.updateTransaction(
           editingTransaction.id,
@@ -297,45 +380,100 @@ export function QuickAddSheet({
         description={
           isEditing
             ? "Update amount, category, account, or notes."
+            : !checkingExcel && !linkedExcelName
+            ? "Attach or create your Excel workbook before logging entries."
             : "Record an expense, income, or personal split."
         }
       >
-        {!isEditing && (
-          <div className="grid grid-cols-2 gap-2.5 mb-5">
-            <motion.button
-              type="button"
-              whileTap={{ scale: 0.975 }}
-              onClick={() => {
-                if (onOpenScanner) onOpenScanner("camera");
-                else {
-                  setScannerMode("camera");
-                  setScannerOpen(true);
-                }
-              }}
-              className="flex items-center justify-center gap-2 p-2.5 rounded-2xl vellum-pill text-xs font-medium text-foreground"
-            >
-              <Camera className="w-3.5 h-3.5 text-muted-foreground" />
-              <span>Scan Receipt</span>
-            </motion.button>
-            <motion.button
-              type="button"
-              whileTap={{ scale: 0.975 }}
-              onClick={() => {
-                if (onOpenScanner) onOpenScanner("upload");
-                else {
-                  setScannerMode("upload");
-                  setScannerOpen(true);
-                }
-              }}
-              className="flex items-center justify-center gap-2 p-2.5 rounded-2xl vellum-pill text-xs font-medium text-foreground"
-            >
-              <ImageUp className="w-3.5 h-3.5 text-status-safe" />
-              <span>UPI Screenshot</span>
-            </motion.button>
+        {!isEditing && checkingExcel ? (
+          <div className="py-12 flex flex-col items-center justify-center gap-3 text-xs text-muted-foreground">
+            <div className="w-6 h-6 border-2 border-foreground/20 border-t-foreground dark:border-primary/30 dark:border-t-primary rounded-full animate-spin" />
+            <span>Checking Excel workbook connection...</span>
           </div>
-        )}
+        ) : !isEditing && !linkedExcelName ? (
+          <div className="py-4 space-y-5">
+            <div className="vellum-inset-track rounded-3xl p-5 space-y-3 text-center">
+              <div className="w-12 h-12 rounded-2xl vellum-pill text-status-safe flex items-center justify-center mx-auto">
+                <FileSpreadsheet className="w-6 h-6" />
+              </div>
+              <h3 className="font-serif text-2xl text-foreground">
+                Connect Excel First
+              </h3>
+              <p className="text-xs text-muted-foreground leading-relaxed">
+                Before logging your first transaction, attach an existing{" "}
+                <span className="tabular-mono">.xlsx</span> workbook or create a
+                new <span className="tabular-mono">Vellum_Ledger.xlsx</span>{" "}
+                file so every entry is saved directly to disk.
+              </p>
+            </div>
 
-        <form onSubmit={handleSubmit} className="space-y-4">
+            {excelGateError && (
+              <div className="flex items-center gap-2 p-3 rounded-2xl bg-status-overspend/10 border border-status-overspend/25 text-status-overspend text-xs font-medium">
+                <AlertCircle className="w-4 h-4 shrink-0" />
+                <span>{excelGateError}</span>
+              </div>
+            )}
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+              <Button
+                type="button"
+                variant="outline"
+                disabled={excelActionBusy}
+                onClick={handleGateAttachExcel}
+                className="h-11 text-xs"
+              >
+                <FolderOpen className="w-4 h-4 mr-1.5" />
+                {excelActionBusy ? "Working..." : "Attach Existing Excel"}
+              </Button>
+              <Button
+                type="button"
+                disabled={excelActionBusy}
+                onClick={handleGateCreateExcel}
+                className="h-11 text-xs"
+              >
+                <FilePlus2 className="w-4 h-4 mr-1.5" />
+                {excelActionBusy ? "Creating..." : "Create New Excel"}
+              </Button>
+            </div>
+          </div>
+        ) : (
+          <>
+            {!isEditing && (
+              <div className="grid grid-cols-2 gap-2.5 mb-5">
+                <motion.button
+                  type="button"
+                  whileTap={{ scale: 0.975 }}
+                  onClick={() => {
+                    if (onOpenScanner) onOpenScanner("camera");
+                    else {
+                      setScannerMode("camera");
+                      setScannerOpen(true);
+                    }
+                  }}
+                  className="flex items-center justify-center gap-2 p-2.5 rounded-2xl vellum-pill text-xs font-medium text-foreground"
+                >
+                  <Camera className="w-3.5 h-3.5 text-muted-foreground" />
+                  <span>Scan Receipt</span>
+                </motion.button>
+                <motion.button
+                  type="button"
+                  whileTap={{ scale: 0.975 }}
+                  onClick={() => {
+                    if (onOpenScanner) onOpenScanner("upload");
+                    else {
+                      setScannerMode("upload");
+                      setScannerOpen(true);
+                    }
+                  }}
+                  className="flex items-center justify-center gap-2 p-2.5 rounded-2xl vellum-pill text-xs font-medium text-foreground"
+                >
+                  <ImageUp className="w-3.5 h-3.5 text-status-safe" />
+                  <span>UPI Screenshot</span>
+                </motion.button>
+              </div>
+            )}
+
+            <form onSubmit={handleSubmit} className="space-y-4">
           {errorMsg && (
             <div className="flex items-center gap-2 p-3 rounded-2xl bg-status-overspend/10 border border-status-overspend/25 text-status-overspend text-xs font-medium">
               <AlertCircle className="w-4 h-4 shrink-0" />
@@ -564,7 +702,9 @@ export function QuickAddSheet({
               <span>{isEditing ? "Update Entry" : "Save Entry"}</span>
             </Button>
           </div>
-        </form>
+            </form>
+          </>
+        )}
       </Sheet>
 
       {scannerOpen && (

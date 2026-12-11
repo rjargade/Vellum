@@ -120,7 +120,7 @@ export default function DashboardPage() {
       setPeopleLedger(ledgerRes.ledger || []);
       setLinkedExcelName(fileName);
 
-      if (!localStore.isSetupComplete()) {
+      if (!localStore.isSetupComplete() || (!fileName && allTxs.length === 0)) {
         setSetupIsEditing(false);
         setSetupModalOpen(true);
       }
@@ -133,6 +133,9 @@ export default function DashboardPage() {
 
   React.useEffect(() => {
     loadDashboardData();
+    const onExcelLinked = () => loadDashboardData();
+    window.addEventListener("vellum-excel-linked", onExcelLinked);
+    return () => window.removeEventListener("vellum-excel-linked", onExcelLinked);
   }, [loadDashboardData]);
 
   // Transactions scoped to selected month
@@ -353,7 +356,23 @@ export default function DashboardPage() {
       onOpenQuickAdd={handleOpenCreate}
       onDataChanged={loadDashboardData}
     >
-      <div className="container max-w-6xl py-7 sm:py-10">
+      <div className="container max-w-6xl py-7 sm:py-10 space-y-6">
+        {!isLoading && !linkedExcelName && (
+          <div className="vellum-surface rounded-2xl px-4 py-3 flex flex-wrap items-center justify-between gap-3 border border-status-warning/30">
+            <p className="text-xs text-foreground">
+              <span className="font-semibold text-status-warning">Excel Required:</span>{" "}
+              Attach an existing <span className="tabular-mono">.xlsx</span> or create a new workbook before logging entries.
+            </p>
+            <Button
+              type="button"
+              size="sm"
+              onClick={() => window.dispatchEvent(new Event("vellum-open-excel-hub"))}
+              className="h-8 text-xs rounded-xl"
+            >
+              Attach or Create Excel
+            </Button>
+          </div>
+        )}
         {/* Asymmetric 2-Column Workspace */}
         <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_340px] xl:grid-cols-[minmax(0,1fr)_370px] gap-8 items-start">
           {/* LEFT COLUMN: Unboxed Hero Summary, Daily Spend Rhythm, Tabs & Date-Grouped Ledger */}
