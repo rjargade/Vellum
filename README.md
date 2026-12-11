@@ -82,20 +82,7 @@ Open **[http://127.0.0.1:3000](http://127.0.0.1:3000)** (or `http://localhost:30
 
 ---
 
-## Deploying to Vercel (Single URL, Multi-User Private Mode)
-
-1. Push this repository to GitHub (can remain **Private**).
-2. Import the repo in [vercel.com](https://vercel.com) (**Framework Preset:** `Next.js`).
-3. Leave database/OAuth variables unset for Local-First + Excel mode and click **Deploy**.
-4. Every visitor opens the same HTTPS URL, but all balances, transactions, and `.xlsx` file handles remain strictly inside each user's own browser and local machine.
-
-### Optional Cloud Backend Mode (PostgreSQL + Google OAuth)
-If you want to enable the optional `/api/*` backend routes (Supabase/PostgreSQL + Drizzle ORM + Google Sheets sync + server-side `/api/scan`), copy [.env.example](file:///d:/Projects/Spendwise/.env.example) to `.env.local` (or configure in Vercel) and set `DATABASE_URL`, `AUTH_SECRET`, `AUTH_GOOGLE_ID`, `AUTH_GOOGLE_SECRET`, `TOKEN_ENCRYPTION_KEY`, `CRON_SECRET`, and `NEXT_PUBLIC_APP_URL`, then run:
-```bash
-npm run db:migrate
-```
-
----
+**Live App:** [vellum-vert.vercel.app](https://vellum-vert.vercel.app/)
 
 ## Verification & Tests
 
@@ -112,7 +99,6 @@ npm run build         # Production build verification
 - **Framework:** Next.js 15 App Router, React 19, TypeScript (strict)
 - **Styling & Motion:** Tailwind CSS, Framer Motion, Lenis Smooth Scroll, `next-themes`
 - **Charts & Spreadsheets:** Recharts, SheetJS (`xlsx`), File System Access API + IndexedDB
-- **Optional Cloud Layer:** Auth.js v5 (`next-auth`), Drizzle ORM, PostgreSQL, `googleapis`, `@anthropic-ai/sdk`, Zod
 - **Testing:** Vitest
 
 ---
