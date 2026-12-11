@@ -10,6 +10,7 @@ import { SmoothScrollProvider } from "@/components/smooth-scroll-provider";
 import { MotionConfigProvider } from "@/components/motion-config-provider";
 import { PwaRegister } from "@/components/pwa-register";
 import { GoogleAnalytics } from "@/components/google-analytics";
+import { ConstellationBackground } from "@/components/constellation-background";
 
 const instrumentSerif = Instrument_Serif({
   subsets: ["latin"],
@@ -90,6 +91,9 @@ export default function RootLayout({
                 <div className="vellum-glow-orange" />
                 <div className="vellum-glow-zinc" />
               </div>
+
+              {/* Subtle low-opacity constellation mesh across all pages */}
+              <ConstellationBackground />
 
               <div className="relative z-10 flex min-h-screen flex-col">
                 <GoogleAnalytics />
