@@ -2,6 +2,7 @@ import Link from "next/link";
 import { ArrowRight, FileSpreadsheet, ShieldCheck, Zap } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { ThemeToggle } from "@/components/ui/theme-toggle";
+import { VellumGuide } from "@/components/vellum-guide";
 
 export default function HomePage() {
   return (
@@ -89,6 +90,8 @@ export default function HomePage() {
           </Link>
         </div>
       </footer>
+
+      <VellumGuide defaultGreeting />
     </main>
   );
 }

@@ -26,6 +26,11 @@ const ExcelHubModal = dynamic(
   { ssr: false }
 );
 
+const VellumGuide = dynamic(
+  () => import("./vellum-guide").then((m) => m.VellumGuide),
+  { ssr: false }
+);
+
 interface AppNavProps {
   user?: {
     name?: string | null;
@@ -298,6 +303,8 @@ export function AppNav({
           <span>Settings</span>
         </Link>
       </nav>
+
+      <VellumGuide />
     </div>
   );
 }

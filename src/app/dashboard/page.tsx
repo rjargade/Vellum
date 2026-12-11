@@ -134,8 +134,23 @@ export default function DashboardPage() {
   React.useEffect(() => {
     loadDashboardData();
     const onExcelLinked = () => loadDashboardData();
+    const onOpenSetup = () => {
+      setSetupIsEditing(true);
+      setSetupModalOpen(true);
+    };
+    const onOpenQuickAdd = () => {
+      setEditingTx(null);
+      setDrawerPrefill(null);
+      setDrawerOpen(true);
+    };
     window.addEventListener("vellum-excel-linked", onExcelLinked);
-    return () => window.removeEventListener("vellum-excel-linked", onExcelLinked);
+    window.addEventListener("vellum-open-setup", onOpenSetup);
+    window.addEventListener("vellum-open-quickadd", onOpenQuickAdd);
+    return () => {
+      window.removeEventListener("vellum-excel-linked", onExcelLinked);
+      window.removeEventListener("vellum-open-setup", onOpenSetup);
+      window.removeEventListener("vellum-open-quickadd", onOpenQuickAdd);
+    };
   }, [loadDashboardData]);
 
   // Transactions scoped to selected month
