@@ -1,18 +1,16 @@
 "use client";
 
 import * as React from "react";
+import dynamic from "next/dynamic";
 import { AnimatePresence, motion } from "framer-motion";
-import { formatINR, type TransactionType } from "@/lib/finance";
+import { formatINR } from "@/lib/finance";
 import { Select } from "@/components/ui/select";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { AppNav } from "@/components/app-nav";
-import {
-  QuickAddSheet,
-  type EditableTransaction,
-} from "@/components/quick-add-sheet";
+import type { EditableTransaction } from "@/components/quick-add-sheet";
 import { UndoToast } from "@/components/undo-toast";
 import {
   ArrowDownLeft,
@@ -22,15 +20,19 @@ import {
   Edit2,
   Calendar,
 } from "lucide-react";
-import type { PaymentMethod, StoredTransaction } from "@/lib/local-store";
+import type { StoredTransaction } from "@/lib/local-store";
+import {
+  PAYMENT_MODE_LABELS,
+  groupTransactionsByDateLabel,
+  isOutflowType,
+  isPeopleType,
+} from "@/lib/ledger-helpers";
 import { cn } from "@/lib/utils";
 
-const MODE_LABELS: Record<PaymentMethod, string> = {
-  upi: "UPI",
-  bank: "Bank",
-  card: "Card",
-  cash: "Cash",
-};
+const QuickAddSheet = dynamic(
+  () => import("@/components/quick-add-sheet").then((m) => m.QuickAddSheet),
+  { ssr: false }
+);
 
 export default function TransactionsPage() {
   const [transactions, setTransactions] = React.useState<StoredTransaction[]>(
@@ -128,60 +130,44 @@ export default function TransactionsPage() {
     loadData();
   };
 
-  const filteredTransactions = transactions.filter((tx) => {
-    if (selectedType === "expense_group") {
-      if (!["expense", "lent", "repayment_made"].includes(tx.type)) return false;
-    } else if (selectedType === "income_group") {
-      if (!["income", "borrowed", "repayment_received"].includes(tx.type))
-        return false;
-    } else if (selectedType !== "all" && tx.type !== selectedType) {
-      return false;
-    }
-    if (selectedCategory !== "all" && tx.categoryId !== selectedCategory)
-      return false;
-    if (selectedAccount !== "all") {
-      if (selectedAccount === "digital") {
-        if (tx.paymentMethod === "cash" || tx.accountId === "acc-cash") return false;
-      } else if (["upi", "bank", "card", "cash"].includes(selectedAccount)) {
-        if (tx.paymentMethod !== selectedAccount) return false;
-      } else if (tx.accountId !== selectedAccount) {
-        return false;
-      }
-    }
-    if (searchQuery.trim()) {
-      const query = searchQuery.toLowerCase();
-      const matchNote = tx.note?.toLowerCase().includes(query);
-      const matchPerson = tx.person?.toLowerCase().includes(query);
-      const matchCat = tx.categoryName?.toLowerCase().includes(query);
-      if (!matchNote && !matchPerson && !matchCat) return false;
-    }
-    return true;
-  });
+  const filteredTransactions = React.useMemo(
+    () =>
+      transactions.filter((tx) => {
+        if (selectedType === "expense_group") {
+          if (!["expense", "lent", "repayment_made"].includes(tx.type)) return false;
+        } else if (selectedType === "income_group") {
+          if (!["income", "borrowed", "repayment_received"].includes(tx.type))
+            return false;
+        } else if (selectedType !== "all" && tx.type !== selectedType) {
+          return false;
+        }
+        if (selectedCategory !== "all" && tx.categoryId !== selectedCategory)
+          return false;
+        if (selectedAccount !== "all") {
+          if (selectedAccount === "digital") {
+            if (tx.paymentMethod === "cash" || tx.accountId === "acc-cash") return false;
+          } else if (["upi", "bank", "card", "cash"].includes(selectedAccount)) {
+            if (tx.paymentMethod !== selectedAccount) return false;
+          } else if (tx.accountId !== selectedAccount) {
+            return false;
+          }
+        }
+        if (searchQuery.trim()) {
+          const query = searchQuery.toLowerCase();
+          const matchNote = tx.note?.toLowerCase().includes(query);
+          const matchPerson = tx.person?.toLowerCase().includes(query);
+          const matchCat = tx.categoryName?.toLowerCase().includes(query);
+          if (!matchNote && !matchPerson && !matchCat) return false;
+        }
+        return true;
+      }),
+    [transactions, selectedType, selectedCategory, selectedAccount, searchQuery]
+  );
 
-  const groupedByDate: Record<string, StoredTransaction[]> = {};
-  for (const tx of filteredTransactions) {
-    const d = new Date(tx.date);
-    const today = new Date();
-    const yesterday = new Date();
-    yesterday.setDate(today.getDate() - 1);
-
-    let dateLabel: string;
-    if (d.toDateString() === today.toDateString()) {
-      dateLabel = "Today";
-    } else if (d.toDateString() === yesterday.toDateString()) {
-      dateLabel = "Yesterday";
-    } else {
-      dateLabel = d.toLocaleDateString("en-IN", {
-        weekday: "short",
-        day: "numeric",
-        month: "short",
-        year: "numeric",
-      });
-    }
-
-    if (!groupedByDate[dateLabel]) groupedByDate[dateLabel] = [];
-    groupedByDate[dateLabel].push(tx);
-  }
+  const groupedByDate = React.useMemo(
+    () => groupTransactionsByDateLabel(filteredTransactions),
+    [filteredTransactions]
+  );
 
   return (
     <AppNav
@@ -298,7 +284,7 @@ export default function TransactionsPage() {
             <Skeleton className="h-20 w-full" />
             <Skeleton className="h-20 w-full" />
           </div>
-        ) : Object.keys(groupedByDate).length === 0 ? (
+        ) : groupedByDate.length === 0 ? (
           <div className="vellum-surface rounded-3xl p-12 text-center space-y-3">
             <div className="w-11 h-11 rounded-2xl vellum-pill text-muted-foreground flex items-center justify-center mx-auto">
               <Calendar className="w-5 h-5" />
@@ -322,7 +308,7 @@ export default function TransactionsPage() {
           </div>
         ) : (
           <div className="space-y-6">
-            {Object.entries(groupedByDate).map(([dateLabel, items]) => (
+            {groupedByDate.map(({ label: dateLabel, items }) => (
               <div key={dateLabel} className="space-y-2.5">
                 <h2 className="text-[11px] font-semibold tracking-[0.12em] uppercase text-muted-foreground tabular-mono px-1">
                   {dateLabel}
@@ -330,17 +316,8 @@ export default function TransactionsPage() {
                 <div className="vellum-surface rounded-3xl divide-y divide-black/[0.05] dark:divide-white/[0.06] overflow-hidden">
                   <AnimatePresence mode="popLayout" initial={false}>
                     {items.map((tx) => {
-                      const isOutflow = [
-                        "expense",
-                        "lent",
-                        "repayment_made",
-                      ].includes(tx.type);
-                      const isPeople = [
-                        "lent",
-                        "borrowed",
-                        "repayment_received",
-                        "repayment_made",
-                      ].includes(tx.type);
+                      const isOutflow = isOutflowType(tx.type);
+                      const isPeople = isPeopleType(tx.type);
 
                       return (
                         <motion.div
@@ -348,7 +325,7 @@ export default function TransactionsPage() {
                           layout
                           initial={{ opacity: 0, y: 10 }}
                           animate={{ opacity: 1, y: 0 }}
-                          exit={{ opacity: 0, x: -16, height: 0 }}
+                          exit={{ opacity: 0, x: -16 }}
                           transition={{
                             type: "spring",
                             stiffness: 380,
@@ -375,7 +352,7 @@ export default function TransactionsPage() {
                                     : tx.categoryName || "General"}
                                 </span>
                                 <Badge variant="outline" className="text-[10px] py-0 px-2">
-                                  {MODE_LABELS[tx.paymentMethod || "bank"]}
+                                  {PAYMENT_MODE_LABELS[tx.paymentMethod || "bank"]}
                                 </Badge>
                               </div>
                               {tx.note && (
@@ -438,18 +415,20 @@ export default function TransactionsPage() {
         )}
       </div>
 
-      <QuickAddSheet
-        open={drawerOpen}
-        onOpenChange={(open) => {
-          setDrawerOpen(open);
-          if (!open) setEditingTx(null);
-        }}
-        editingTransaction={editingTx}
-        accounts={accounts}
-        categories={categories}
-        onTransactionCreated={() => loadData()}
-        onTransactionUpdated={() => loadData()}
-      />
+      {drawerOpen && (
+        <QuickAddSheet
+          open={drawerOpen}
+          onOpenChange={(open) => {
+            setDrawerOpen(open);
+            if (!open) setEditingTx(null);
+          }}
+          editingTransaction={editingTx}
+          accounts={accounts}
+          categories={categories}
+          onTransactionCreated={() => loadData()}
+          onTransactionUpdated={() => loadData()}
+        />
+      )}
 
       <UndoToast
         visible={Boolean(deletedBackup)}

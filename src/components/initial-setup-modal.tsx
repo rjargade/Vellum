@@ -5,6 +5,7 @@ import { AnimatePresence, motion } from "framer-motion";
 import { Landmark, Wallet, Check, X, Sparkles } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { localStore } from "@/lib/local-store";
+import { cleanRupeeInput } from "@/lib/ledger-helpers";
 
 interface InitialSetupModalProps {
   open: boolean;
@@ -13,13 +14,6 @@ interface InitialSetupModalProps {
   initialCashBalance?: string;
   onClose: () => void;
   onSaved: () => void;
-}
-
-function cleanRupeeInput(val: string): string {
-  const cleaned = val.replace(/[^0-9.]/g, "");
-  const parts = cleaned.split(".");
-  if (parts.length <= 1) return cleaned;
-  return `${parts[0]}.${parts.slice(1).join("").slice(0, 2)}`;
 }
 
 export function InitialSetupModal({

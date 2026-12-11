@@ -134,7 +134,7 @@ export async function GET(req: NextRequest) {
       },
     });
   } catch (err) {
-    console.error("[Account Export error]:", err);
+    console.error("[Account Export error]:", err instanceof Error ? err.message : "Unknown error");
     return apiError("Failed to export account data", 500);
   }
 }

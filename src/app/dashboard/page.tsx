@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import dynamic from "next/dynamic";
 import { AnimatePresence, motion } from "framer-motion";
 import {
   Edit2,
@@ -14,34 +15,38 @@ import {
   Landmark,
   SlidersHorizontal,
 } from "lucide-react";
-import { formatINR, rupeesToPaise, type TransactionType } from "@/lib/finance";
+import { formatINR, rupeesToPaise } from "@/lib/finance";
 import { AppNav } from "@/components/app-nav";
 import { DailySpendChart } from "@/components/daily-spend-chart";
 import {
   CategoryBudgetsRail,
   type CategoryBudgetRow,
 } from "@/components/category-budgets-rail";
-import {
-  QuickAddSheet,
-  type EditableTransaction,
-  type PreFillData,
-} from "@/components/quick-add-sheet";
-import { InitialSetupModal } from "@/components/initial-setup-modal";
+import type { EditableTransaction, PreFillData } from "@/components/quick-add-sheet";
 import { UndoToast } from "@/components/undo-toast";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Button } from "@/components/ui/button";
 import type { PaymentMethod, StoredTransaction } from "@/lib/local-store";
+import {
+  PAYMENT_MODE_LABELS,
+  groupTransactionsByDateLabel,
+  isOutflowType,
+  isPeopleType,
+} from "@/lib/ledger-helpers";
 import { cn } from "@/lib/utils";
 
-type FilterTab = "digital" | "expense" | "income" | "all";
+const QuickAddSheet = dynamic(
+  () => import("@/components/quick-add-sheet").then((m) => m.QuickAddSheet),
+  { ssr: false }
+);
 
-const MODE_LABELS: Record<PaymentMethod, string> = {
-  upi: "UPI",
-  bank: "Bank",
-  card: "Card",
-  cash: "Cash",
-};
+const InitialSetupModal = dynamic(
+  () => import("@/components/initial-setup-modal").then((m) => m.InitialSetupModal),
+  { ssr: false }
+);
+
+type FilterTab = "digital" | "expense" | "income" | "all";
 
 export default function DashboardPage() {
   const [selectedMonth, setSelectedMonth] = React.useState(() =>
@@ -214,38 +219,10 @@ export default function DashboardPage() {
   }, [monthTransactions, activeTab, selectedCategoryId, searchQuery]);
 
   // Group filtered transactions by date
-  const groupedTransactions = React.useMemo(() => {
-    const groups: Array<{ label: string; items: StoredTransaction[] }> = [];
-    const map = new Map<string, StoredTransaction[]>();
-    const todayStr = new Date().toDateString();
-    const yesterday = new Date();
-    yesterday.setDate(yesterday.getDate() - 1);
-    const yesterdayStr = yesterday.toDateString();
-
-    for (const tx of filteredTransactions) {
-      const d = new Date(tx.date);
-      const dStr = d.toDateString();
-      let label: string;
-      if (dStr === todayStr) label = "Today";
-      else if (dStr === yesterdayStr) label = "Yesterday";
-      else {
-        label = d.toLocaleDateString("en-IN", {
-          weekday: "short",
-          day: "2-digit",
-          month: "short",
-          year: "numeric",
-        });
-      }
-
-      if (!map.has(label)) {
-        const arr: StoredTransaction[] = [];
-        map.set(label, arr);
-        groups.push({ label, items: arr });
-      }
-      map.get(label)!.push(tx);
-    }
-    return groups;
-  }, [filteredTransactions]);
+  const groupedTransactions = React.useMemo(
+    () => groupTransactionsByDateLabel(filteredTransactions),
+    [filteredTransactions]
+  );
 
   // Category budget rows for sticky right rail (real spend per expense category)
   const categoryBudgetRows: CategoryBudgetRow[] = React.useMemo(() => {
@@ -527,7 +504,7 @@ export default function DashboardPage() {
               ) : (
                 <div className="rounded-2xl vellum-inset-track divide-y divide-black/[0.05] dark:divide-white/[0.06] overflow-hidden">
                   {cashMonthTransactions.map((tx) => {
-                    const isOutflow = ["expense", "lent", "repayment_made"].includes(tx.type);
+                    const isOutflow = isOutflowType(tx.type);
                     return (
                       <div
                         key={tx.id}
@@ -656,17 +633,8 @@ export default function DashboardPage() {
                       <div className="vellum-surface rounded-3xl divide-y divide-black/[0.05] dark:divide-white/[0.06] overflow-hidden">
                         <AnimatePresence mode="popLayout" initial={false}>
                           {group.items.map((tx) => {
-                            const isOutflow = [
-                              "expense",
-                              "lent",
-                              "repayment_made",
-                            ].includes(tx.type);
-                            const isPeople = [
-                              "lent",
-                              "borrowed",
-                              "repayment_received",
-                              "repayment_made",
-                            ].includes(tx.type);
+                            const isOutflow = isOutflowType(tx.type);
+                            const isPeople = isPeopleType(tx.type);
 
                             return (
                               <motion.div
@@ -674,7 +642,7 @@ export default function DashboardPage() {
                                 layout
                                 initial={{ opacity: 0, y: 10 }}
                                 animate={{ opacity: 1, y: 0 }}
-                                exit={{ opacity: 0, x: -16, height: 0 }}
+                                exit={{ opacity: 0, x: -16 }}
                                 transition={{
                                   type: "spring",
                                   stiffness: 380,
@@ -722,7 +690,7 @@ export default function DashboardPage() {
                                       </span>
                                       <span>&middot;</span>
                                       <span className="px-1.5 py-0.5 rounded-md vellum-pill text-[10px] font-semibold uppercase tracking-wide text-foreground">
-                                        {MODE_LABELS[tx.paymentMethod || "bank"]}
+                                        {PAYMENT_MODE_LABELS[tx.paymentMethod || "bank"]}
                                       </span>
                                     </div>
                                   </div>
@@ -793,29 +761,33 @@ export default function DashboardPage() {
       </div>
 
       {/* Slide-Over Drawer for Creating / Editing Entries */}
-      <QuickAddSheet
-        open={drawerOpen}
-        onOpenChange={(val) => {
-          setDrawerOpen(val);
-          if (!val) setEditingTx(null);
-        }}
-        prefill={drawerPrefill}
-        editingTransaction={editingTx}
-        accounts={accounts}
-        categories={categories}
-        onTransactionCreated={() => loadDashboardData()}
-        onTransactionUpdated={() => loadDashboardData()}
-      />
+      {drawerOpen && (
+        <QuickAddSheet
+          open={drawerOpen}
+          onOpenChange={(val) => {
+            setDrawerOpen(val);
+            if (!val) setEditingTx(null);
+          }}
+          prefill={drawerPrefill}
+          editingTransaction={editingTx}
+          accounts={accounts}
+          categories={categories}
+          onTransactionCreated={() => loadDashboardData()}
+          onTransactionUpdated={() => loadDashboardData()}
+        />
+      )}
 
       {/* First-Time / Edit Starting Balances Modal */}
-      <InitialSetupModal
-        open={setupModalOpen}
-        isEditing={setupIsEditing}
-        initialBankBalance={(Number(poolBalances.bankOpeningPaise) / 100).toFixed(2)}
-        initialCashBalance={(Number(poolBalances.cashOpeningPaise) / 100).toFixed(2)}
-        onClose={() => setSetupModalOpen(false)}
-        onSaved={() => loadDashboardData()}
-      />
+      {setupModalOpen && (
+        <InitialSetupModal
+          open={setupModalOpen}
+          isEditing={setupIsEditing}
+          initialBankBalance={(Number(poolBalances.bankOpeningPaise) / 100).toFixed(2)}
+          initialCashBalance={(Number(poolBalances.cashOpeningPaise) / 100).toFixed(2)}
+          onClose={() => setSetupModalOpen(false)}
+          onSaved={() => loadDashboardData()}
+        />
+      )}
 
       {/* Undo Delete Toast */}
       <UndoToast

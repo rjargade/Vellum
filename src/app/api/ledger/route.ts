@@ -74,7 +74,7 @@ export async function GET() {
       },
     });
   } catch (err) {
-    console.error("[Ledger GET error]:", err);
+    console.error("[Ledger GET error]:", err instanceof Error ? err.message : "Unknown error");
     return apiError("Failed to fetch people ledger", 500);
   }
 }

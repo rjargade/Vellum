@@ -25,18 +25,24 @@ export async function enqueueSyncJob(
 
     // Trigger immediate async sync job attempt (non-blocking)
     triggerImmediateSync(userId).catch((err) => {
-      console.warn(`[Sync] Background dispatch failed for user ${userId}:`, err);
+      console.warn(
+        "[Sync] Background dispatch failed:",
+        err instanceof Error ? err.message : "Unknown error"
+      );
     });
 
     return job;
   } catch (err) {
-    console.error("[Sync] Error enqueuing sync job:", err);
+    console.error(
+      "[Sync] Error enqueuing sync job:",
+      err instanceof Error ? err.message : "Unknown error"
+    );
   }
 }
 
 // Background sync worker trigger
 export async function triggerImmediateSync(userId: string) {
   // Dynamically import to avoid circular dependencies
-  const { processSyncJobsForUser } = await import("./sheet-sync");
+  const { processSyncJobsForUser } = await import("./sheets-service");
   await processSyncJobsForUser(userId);
 }

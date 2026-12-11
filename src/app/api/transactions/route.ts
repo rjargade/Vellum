@@ -34,6 +34,24 @@ const createTransactionSchema = z.object({
   source: z.enum(["manual", "scan", "upi_screenshot"]).default("manual"),
 });
 
+const listQuerySchema = z.object({
+  month: z.string().regex(/^\d{4}-\d{2}$/).optional(),
+  type: z
+    .enum([
+      "expense",
+      "income",
+      "lent",
+      "borrowed",
+      "repayment_received",
+      "repayment_made",
+    ])
+    .optional(),
+  category: z.string().uuid().optional(),
+  account: z.string().uuid().optional(),
+  cursor: z.string().optional(),
+  limit: z.coerce.number().int().min(1).max(100).default(30),
+});
+
 export async function GET(req: NextRequest) {
   const user = await getSessionUser();
   if (!user) {
@@ -41,13 +59,21 @@ export async function GET(req: NextRequest) {
   }
 
   const { searchParams } = new URL(req.url);
-  const month = searchParams.get("month"); // YYYY-MM
-  const type = searchParams.get("type") as TransactionType | null;
-  const categoryId = searchParams.get("category");
-  const accountId = searchParams.get("account");
-  const cursor = searchParams.get("cursor"); // ISO string date
-  const limitParam = parseInt(searchParams.get("limit") || "30", 10);
-  const limit = Math.min(Math.max(limitParam, 1), 100);
+  const queryParsed = listQuerySchema.safeParse({
+    month: searchParams.get("month") || undefined,
+    type: searchParams.get("type") || undefined,
+    category: searchParams.get("category") || undefined,
+    account: searchParams.get("account") || undefined,
+    cursor: searchParams.get("cursor") || undefined,
+    limit: searchParams.get("limit") || undefined,
+  });
+
+  if (!queryParsed.success) {
+    return apiError("Invalid query parameters", 400);
+  }
+
+  const { month, type, category: categoryId, account: accountId, cursor, limit } =
+    queryParsed.data;
 
   try {
     const conditions = [
@@ -121,7 +147,7 @@ export async function GET(req: NextRequest) {
       hasMore,
     });
   } catch (err) {
-    console.error("[Transactions GET error]:", err);
+    console.error("[Transactions GET error]:", err instanceof Error ? err.message : "Unknown error");
     return apiError("Failed to fetch transactions", 500);
   }
 }
@@ -217,7 +243,7 @@ export async function POST(req: NextRequest) {
 
     return NextResponse.json({ transaction: created }, { status: 201 });
   } catch (err) {
-    console.error("[Transactions POST error]:", err);
+    console.error("[Transactions POST error]:", err instanceof Error ? err.message : "Unknown error");
     return apiError("Failed to create transaction", 500);
   }
 }

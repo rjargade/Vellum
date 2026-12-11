@@ -48,7 +48,7 @@ export async function GET() {
       failedCount: failedCount.count,
     });
   } catch (err) {
-    console.error("[Sheet Status GET error]:", err);
+    console.error("[Sheet Status GET error]:", err instanceof Error ? err.message : "Unknown error");
     return apiError("Failed to fetch sheet sync status", 500);
   }
 }

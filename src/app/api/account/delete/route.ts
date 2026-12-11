@@ -41,7 +41,7 @@ export async function POST() {
       message: "Your SpendWise account and all associated data have been permanently deleted.",
     });
   } catch (err) {
-    console.error("[Account Delete error]:", err);
+    console.error("[Account Delete error]:", err instanceof Error ? err.message : "Unknown error");
     return apiError("Failed to delete account data", 500);
   }
 }

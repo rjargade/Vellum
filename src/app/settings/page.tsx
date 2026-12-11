@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import dynamic from "next/dynamic";
 import { formatINR } from "@/lib/finance";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -8,8 +9,12 @@ import { Input } from "@/components/ui/input";
 import { Select } from "@/components/ui/select";
 import { Badge } from "@/components/ui/badge";
 import { AppNav } from "@/components/app-nav";
-import { ExcelHubModal } from "@/components/excel-hub-modal";
 import { localStore } from "@/lib/local-store";
+
+const ExcelHubModal = dynamic(
+  () => import("@/components/excel-hub-modal").then((m) => m.ExcelHubModal),
+  { ssr: false }
+);
 import {
   FileSpreadsheet,
   Download,
@@ -154,14 +159,16 @@ export default function SettingsPage() {
 
   return (
     <AppNav onDataChanged={loadSettingsData}>
-      <ExcelHubModal
-        open={excelModalOpen}
-        onClose={() => {
-          setExcelModalOpen(false);
-          loadSettingsData();
-        }}
-        onDataChanged={loadSettingsData}
-      />
+      {excelModalOpen && (
+        <ExcelHubModal
+          open={excelModalOpen}
+          onClose={() => {
+            setExcelModalOpen(false);
+            loadSettingsData();
+          }}
+          onDataChanged={loadSettingsData}
+        />
+      )}
 
       <div className="container max-w-4xl py-7 sm:py-10 space-y-6">
         <div>

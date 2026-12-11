@@ -25,8 +25,8 @@ export async function POST() {
       success: true,
       message: "Google Sheet disconnected successfully",
     });
-  } catch (err: any) {
-    console.error("[Sheet Disconnect error]:", err);
+  } catch (err) {
+    console.error("[Sheet Disconnect error]:", err instanceof Error ? err.message : "Unknown error");
     return apiError("Failed to disconnect Google Sheet", 500);
   }
 }

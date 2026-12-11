@@ -1,7 +1,7 @@
 "use client";
 
 import * as React from "react";
-import { Camera, ImageUp, Sparkles, AlertCircle, X, CheckCircle2 } from "lucide-react";
+import { Camera, ImageUp, AlertCircle, X } from "lucide-react";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import type { PreFillData } from "./quick-add-sheet";
@@ -24,12 +24,10 @@ export function BillScannerModal({
   const fileInputRef = React.useRef<HTMLInputElement | null>(null);
   const [isScanning, setIsScanning] = React.useState(false);
   const [errorMsg, setErrorMsg] = React.useState<string | null>(null);
-  const [previewUrl, setPreviewUrl] = React.useState<string | null>(null);
 
   React.useEffect(() => {
     if (open && fileInputRef.current) {
       setErrorMsg(null);
-      setPreviewUrl(null);
       // Trigger file picker
       fileInputRef.current.click();
     }
@@ -40,10 +38,11 @@ export function BillScannerModal({
    */
   const resizeImage = async (file: File): Promise<Blob> => {
     return new Promise((resolve, reject) => {
+      const objectUrl = URL.createObjectURL(file);
       const img = new Image();
-      img.src = URL.createObjectURL(file);
+      img.src = objectUrl;
       img.onload = () => {
-        URL.revokeObjectURL(img.src);
+        URL.revokeObjectURL(objectUrl);
         let width = img.width;
         let height = img.height;
         const maxSide = 1500;
@@ -76,7 +75,10 @@ export function BillScannerModal({
           0.8
         );
       };
-      img.onerror = () => reject(new Error("Failed to load image"));
+      img.onerror = () => {
+        URL.revokeObjectURL(objectUrl);
+        reject(new Error("Failed to load image"));
+      };
     });
   };
 
@@ -90,7 +92,6 @@ export function BillScannerModal({
     try {
       setIsScanning(true);
       setErrorMsg(null);
-      setPreviewUrl(URL.createObjectURL(file));
 
       // 1. Client-side resize and compression
       const resizedBlob = await resizeImage(file);

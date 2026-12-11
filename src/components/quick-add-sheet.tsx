@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import dynamic from "next/dynamic";
 import { motion } from "framer-motion";
 import { Plus, Camera, ImageUp, Check, AlertCircle } from "lucide-react";
 import { Sheet } from "@/components/ui/sheet";
@@ -10,8 +11,13 @@ import { Select } from "@/components/ui/select";
 import { cn } from "@/lib/utils";
 import type { TransactionType } from "@/lib/finance";
 import type { PaymentMethod } from "@/lib/local-store";
-import { BillScannerModal } from "./bill-scanner-modal";
+import { cleanRupeeInput, isPeopleType } from "@/lib/ledger-helpers";
 import { Smartphone, Landmark, CreditCard, Banknote } from "lucide-react";
+
+const BillScannerModal = dynamic(
+  () => import("./bill-scanner-modal").then((m) => m.BillScannerModal),
+  { ssr: false }
+);
 
 export interface PreFillData {
   amount?: string;
@@ -189,12 +195,7 @@ export function QuickAddSheet({
     }
   }, [prefill, editingTransaction, resolveAccountForMode]);
 
-  const isPeopleTx = [
-    "lent",
-    "borrowed",
-    "repayment_received",
-    "repayment_made",
-  ].includes(type);
+  const isPeopleTx = isPeopleType(type);
 
   const resetForm = () => {
     setAmount("");
@@ -212,7 +213,7 @@ export function QuickAddSheet({
     if (e) e.preventDefault();
     setErrorMsg(null);
 
-    const cleanAmount = amount.replace(/[^0-9.]/g, "");
+    const cleanAmount = cleanRupeeInput(amount);
     if (!cleanAmount || parseFloat(cleanAmount) <= 0) {
       setErrorMsg("Please enter a valid amount greater than ₹0");
       return;
@@ -566,27 +567,29 @@ export function QuickAddSheet({
         </form>
       </Sheet>
 
-      <BillScannerModal
-        open={scannerOpen}
-        onOpenChange={setScannerOpen}
-        mode={scannerMode}
-        categories={categories}
-        onScanComplete={(prefillData, warnings) => {
-          if (prefillData.amount) setAmount(prefillData.amount);
-          if (prefillData.type) setType(prefillData.type);
-          if (prefillData.categoryId) setCategoryId(prefillData.categoryId);
-          if (prefillData.date) setDate(prefillData.date);
-          if (prefillData.note) setNote(prefillData.note);
-          if (prefillData.source) setSource(prefillData.source);
-          if (prefillData.source === "upi_screenshot") {
-            setPaymentMethod("upi");
-            setAccountId(resolveAccountForMode("upi"));
-          }
-          if (warnings && warnings.length > 0) {
-            setErrorMsg(`Note: ${warnings.join(". ")}`);
-          }
-        }}
-      />
+      {scannerOpen && (
+        <BillScannerModal
+          open={scannerOpen}
+          onOpenChange={setScannerOpen}
+          mode={scannerMode}
+          categories={categories}
+          onScanComplete={(prefillData, warnings) => {
+            if (prefillData.amount) setAmount(prefillData.amount);
+            if (prefillData.type) setType(prefillData.type);
+            if (prefillData.categoryId) setCategoryId(prefillData.categoryId);
+            if (prefillData.date) setDate(prefillData.date);
+            if (prefillData.note) setNote(prefillData.note);
+            if (prefillData.source) setSource(prefillData.source);
+            if (prefillData.source === "upi_screenshot") {
+              setPaymentMethod("upi");
+              setAccountId(resolveAccountForMode("upi"));
+            }
+            if (warnings && warnings.length > 0) {
+              setErrorMsg(`Note: ${warnings.join(". ")}`);
+            }
+          }}
+        />
+      )}
     </>
   );
 }

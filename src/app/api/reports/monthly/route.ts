@@ -229,7 +229,7 @@ export async function GET(req: NextRequest) {
       transactions: currentMonthTxs,
     });
   } catch (err) {
-    console.error("[Monthly Report GET error]:", err);
+    console.error("[Monthly Report GET error]:", err instanceof Error ? err.message : "Unknown error");
     return apiError("Failed to generate monthly report", 500);
   }
 }

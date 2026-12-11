@@ -88,7 +88,7 @@ export async function GET() {
 
     return NextResponse.json({ accounts: accountsWithBalance });
   } catch (err) {
-    console.error("[Accounts GET error]:", err);
+    console.error("[Accounts GET error]:", err instanceof Error ? err.message : "Unknown error");
     return apiError("Failed to fetch accounts", 500);
   }
 }
@@ -137,7 +137,7 @@ export async function POST(req: NextRequest) {
       { status: 201 }
     );
   } catch (err) {
-    console.error("[Accounts POST error]:", err);
+    console.error("[Accounts POST error]:", err instanceof Error ? err.message : "Unknown error");
     return apiError("Failed to create account", 500);
   }
 }

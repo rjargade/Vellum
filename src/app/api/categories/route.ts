@@ -27,7 +27,7 @@ export async function GET() {
 
     return NextResponse.json({ categories: userCategories });
   } catch (err) {
-    console.error("[Categories GET error]:", err);
+    console.error("[Categories GET error]:", err instanceof Error ? err.message : "Unknown error");
     return apiError("Failed to fetch categories", 500);
   }
 }
@@ -65,7 +65,7 @@ export async function POST(req: NextRequest) {
 
     return NextResponse.json({ category: created }, { status: 201 });
   } catch (err) {
-    console.error("[Categories POST error]:", err);
+    console.error("[Categories POST error]:", err instanceof Error ? err.message : "Unknown error");
     return apiError("Failed to create category", 500);
   }
 }

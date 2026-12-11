@@ -8,6 +8,7 @@ import { signIn } from "next-auth/react";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { ThemeToggle } from "@/components/ui/theme-toggle";
+import { sanitizeCallbackUrl } from "@/lib/ledger-helpers";
 import {
   ShieldCheck,
   FileSpreadsheet,
@@ -18,7 +19,7 @@ import {
 function LoginForm() {
   const searchParams = useSearchParams();
   const error = searchParams.get("error");
-  const callbackUrl = searchParams.get("callbackUrl") || "/dashboard";
+  const callbackUrl = sanitizeCallbackUrl(searchParams.get("callbackUrl"));
 
   const [isLoading, setIsLoading] = React.useState(false);
 

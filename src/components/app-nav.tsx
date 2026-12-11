@@ -2,6 +2,7 @@
 
 import * as React from "react";
 import Link from "next/link";
+import dynamic from "next/dynamic";
 import { usePathname } from "next/navigation";
 import { motion } from "framer-motion";
 import {
@@ -18,8 +19,12 @@ import {
 import { cn } from "@/lib/utils";
 import { ThemeToggle } from "@/components/ui/theme-toggle";
 import { Button } from "@/components/ui/button";
-import { ExcelHubModal } from "./excel-hub-modal";
 import { localStore } from "@/lib/local-store";
+
+const ExcelHubModal = dynamic(
+  () => import("./excel-hub-modal").then((m) => m.ExcelHubModal),
+  { ssr: false }
+);
 
 interface AppNavProps {
   user?: {
@@ -86,14 +91,16 @@ export function AppNav({
 
   return (
     <div className="min-h-screen flex flex-col pb-20 md:pb-10">
-      <ExcelHubModal
-        open={excelModalOpen}
-        onClose={() => {
-          setExcelModalOpen(false);
-          localStore.getLinkedExcelFileName().then(setLinkedFile);
-        }}
-        onDataChanged={onDataChanged}
-      />
+      {excelModalOpen && (
+        <ExcelHubModal
+          open={excelModalOpen}
+          onClose={() => {
+            setExcelModalOpen(false);
+            localStore.getLinkedExcelFileName().then(setLinkedFile);
+          }}
+          onDataChanged={onDataChanged}
+        />
+      )}
 
       {/* Top Editorial Utility Bar */}
       <header className="sticky top-0 z-30 border-b border-black/[0.06] dark:border-white/[0.08] bg-[#EFECE6]/85 dark:bg-[#09090B]/80 backdrop-blur-xl">

@@ -165,7 +165,7 @@ export async function PATCH(
 
     return NextResponse.json({ transaction: updated });
   } catch (err) {
-    console.error("[Transactions PATCH error]:", err);
+    console.error("[Transactions PATCH error]:", err instanceof Error ? err.message : "Unknown error");
     return apiError("Failed to update transaction", 500);
   }
 }
@@ -223,7 +223,7 @@ export async function DELETE(
       message: "Transaction deleted successfully",
     });
   } catch (err) {
-    console.error("[Transactions DELETE error]:", err);
+    console.error("[Transactions DELETE error]:", err instanceof Error ? err.message : "Unknown error");
     return apiError("Failed to delete transaction", 500);
   }
 }
