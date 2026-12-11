@@ -38,8 +38,8 @@ describe("Excel Service & Auto-Append", () => {
     ];
 
     const accounts: ExcelAccountRow[] = [
-      { name: "UPI", type: "upi", balance: 4549.5 },
-      { name: "Bank Account", type: "bank", balance: 23800 },
+      { name: "Bank / Digital Balance", type: "bank", openingBalance: 30000, balance: 28349.5 },
+      { name: "Cash Wallet", type: "cash", openingBalance: 1000, balance: 1000 },
     ];
 
     const ledger: ExcelLedgerRow[] = [
@@ -84,7 +84,10 @@ describe("Excel Service & Auto-Append", () => {
     expect(parsed.transactions.length).toBe(2);
     expect(parsed.transactions[0].note).toBe("Swiggy Dinner");
     expect(parsed.transactions[0].amount).toBe(450.5);
+    expect(parsed.transactions[0].date.startsWith("2026-10-29")).toBe(true);
     expect(parsed.transactions[1].person).toBe("Rahul");
     expect(parsed.accounts.length).toBe(2);
+    expect(parsed.accounts[0].openingBalance).toBe(30000);
+    expect(parsed.accounts[0].balance).toBe(28349.5);
   });
 });

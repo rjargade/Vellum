@@ -573,6 +573,7 @@ export const localStore = {
       return {
         name: a.name,
         type: a.type,
+        openingBalance: paiseToRupees(rupeesToPaise(a.initialBalance)),
         balance: paiseToRupees(balPaise),
       };
     });
@@ -723,19 +724,42 @@ export const localStore = {
     }
 
     const currentTxs = this.getTransactions();
+    const hadZeroTxsBefore = currentTxs.length === 0;
     const accounts = this.getAccounts();
     const categories = this.getCategories();
     const defaultAccId = accounts[0]?.id || "acc-bank";
 
     let importedCount = 0;
     const existingIds = new Set(currentTxs.map((t) => t.id));
+    let categoriesModified = false;
 
     for (const raw of parsed.transactions) {
       if (!existingIds.has(raw.id)) {
-        // Match category
-        const cat = categories.find(
-          (c) => c.name.toLowerCase() === raw.category.toLowerCase()
+        // Match or restore custom category
+        const catNameClean = (raw.category || "").trim();
+        let cat = categories.find(
+          (c) => c.name.toLowerCase() === catNameClean.toLowerCase()
         );
+        if (
+          !cat &&
+          catNameClean &&
+          !["general", "uncategorized"].includes(catNameClean.toLowerCase()) &&
+          !catNameClean.toLowerCase().startsWith("split with ")
+        ) {
+          const isInc = ["income", "repayment_received", "borrowed"].includes(
+            (raw.type || "").toLowerCase()
+          );
+          cat = {
+            id: `cat-imp-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+            name: catNameClean,
+            type: isInc ? "income" : "expense",
+            icon: "Tag",
+            color: isInc ? "#15803D" : "#C2410C",
+          };
+          categories.push(cat);
+          categoriesModified = true;
+        }
+
         // Match account & infer paymentMethod
         const rawAccLower = (raw.account || "").toLowerCase();
         let inferredMode: PaymentMethod = "bank";
@@ -766,7 +790,61 @@ export const localStore = {
       }
     }
 
+    if (categoriesModified) {
+      setLocalItem(STORAGE_KEYS.CATEGORIES, categories);
+    }
+
+    // Restore account opening balances from Excel if browser was wiped or starting at 0
+    if (parsed.accounts.length > 0 && (hadZeroTxsBefore || options?.allowEmpty)) {
+      let bankDeltaPaise = 0n;
+      let cashDeltaPaise = 0n;
+      for (const tx of currentTxs) {
+        const amt = rupeesToPaise(tx.amount);
+        const isInflow =
+          tx.type === "income" ||
+          tx.type === "borrowed" ||
+          tx.type === "repayment_received";
+        const signedAmt = isInflow ? amt : -amt;
+        if (tx.paymentMethod === "cash" || tx.accountId === "acc-cash") {
+          cashDeltaPaise += signedAmt;
+        } else {
+          bankDeltaPaise += signedAmt;
+        }
+      }
+
+      const updatedAccounts = accounts.map((acc) => {
+        const isCash = acc.id === "acc-cash" || acc.type === "cash";
+        const matchedExcelAcc = parsed.accounts.find((pa) =>
+          isCash
+            ? pa.type === "cash" || pa.name.toLowerCase().includes("cash")
+            : pa.type !== "cash" && !pa.name.toLowerCase().includes("cash")
+        );
+        if (!matchedExcelAcc) return acc;
+
+        // Only overwrite if current opening balance is untouched 0.00 (or freshly wiped)
+        if (rupeesToPaise(acc.initialBalance || "0") === 0n || hadZeroTxsBefore) {
+          let openingPaise: bigint;
+          if (matchedExcelAcc.openingBalance !== undefined) {
+            openingPaise = rupeesToPaise(matchedExcelAcc.openingBalance.toFixed(2));
+          } else {
+            // Backward-compatible fallback: opening = currentBalance - txDelta
+            const currentBalPaise = rupeesToPaise(matchedExcelAcc.balance.toFixed(2));
+            openingPaise = currentBalPaise - (isCash ? cashDeltaPaise : bankDeltaPaise);
+          }
+          return {
+            ...acc,
+            initialBalance: (Number(openingPaise) / 100).toFixed(2),
+          };
+        }
+        return acc;
+      });
+      setLocalItem(STORAGE_KEYS.ACCOUNTS, updatedAccounts);
+    }
+
     setLocalItem(STORAGE_KEYS.TRANSACTIONS, currentTxs);
+    if (typeof window !== "undefined" && (importedCount > 0 || parsed.accounts.length > 0)) {
+      localStorage.setItem(STORAGE_KEYS.SETUP_DONE, "1");
+    }
     this.triggerAutoSaveToExcel();
     return { importedCount };
   },

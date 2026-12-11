@@ -19,6 +19,7 @@ export interface ExcelAccountRow {
   name: string;
   type: string;
   balance: number;
+  openingBalance?: number;
 }
 
 export interface ExcelLedgerRow {
@@ -107,7 +108,7 @@ export function createSpendWiseWorkbook(data: {
 
   const txRows = data.transactions.map((t) => [
     sanitizeSpreadsheetCell(t.id),
-    t.date ? new Date(t.date).toLocaleDateString() : "",
+    t.date ? t.date.slice(0, 10) : "",
     sanitizeSpreadsheetCell(t.type.toUpperCase()),
     sanitizeSpreadsheetCell(t.category || "Uncategorized"),
     sanitizeSpreadsheetCell(t.account || "Default"),
@@ -165,15 +166,21 @@ export function createSpendWiseWorkbook(data: {
   // ----------------------------------------------------
   // 4. Accounts Sheet
   // ----------------------------------------------------
-  const accHeaders = ["Account Name", "Account Type", "Current Balance (INR)"];
+  const accHeaders = [
+    "Account Name",
+    "Account Type",
+    "Opening Balance (INR)",
+    "Current Balance (INR)",
+  ];
   const accRows = data.accounts.map((a) => [
     sanitizeSpreadsheetCell(a.name),
     sanitizeSpreadsheetCell(a.type.toUpperCase()),
+    a.openingBalance ?? a.balance,
     a.balance,
   ]);
 
   const accSheet = XLSX.utils.aoa_to_sheet([accHeaders, ...accRows]);
-  accSheet["!cols"] = [{ wch: 24 }, { wch: 18 }, { wch: 22 }];
+  accSheet["!cols"] = [{ wch: 28 }, { wch: 18 }, { wch: 22 }, { wch: 22 }];
   XLSX.utils.book_append_sheet(wb, accSheet, "Accounts");
 
   return wb;
@@ -386,6 +393,38 @@ function stripUnsafeKeys(row: Record<string, unknown>): Record<string, any> {
   return safe;
 }
 
+function parseExcelDate(rawVal: unknown): string {
+  if (typeof rawVal === "number" && Number.isFinite(rawVal)) {
+    // Excel serial date number (days since 1899-12-30 UTC)
+    const utcMillis = Math.round((rawVal - 25569) * 86400 * 1000);
+    const d = new Date(utcMillis);
+    if (!isNaN(d.getTime())) return d.toISOString();
+  }
+  const str = String(rawVal || "").trim();
+  if (!str) return new Date().toISOString();
+
+  // ISO YYYY-MM-DD
+  if (/^\d{4}-\d{2}-\d{2}$/.test(str)) {
+    const d = new Date(`${str}T12:00:00.000Z`);
+    if (!isNaN(d.getTime())) return d.toISOString();
+  }
+
+  // DD/MM/YYYY or D/M/YYYY (common Indian/UK spreadsheet format)
+  const dmyMatch = str.match(/^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{4})$/);
+  if (dmyMatch) {
+    const day = parseInt(dmyMatch[1], 10);
+    const mon = parseInt(dmyMatch[2], 10);
+    const yr = parseInt(dmyMatch[3], 10);
+    if (mon >= 1 && mon <= 12 && day >= 1 && day <= 31) {
+      const d = new Date(Date.UTC(yr, mon - 1, day, 12, 0, 0));
+      if (!isNaN(d.getTime())) return d.toISOString();
+    }
+  }
+
+  const parsed = new Date(str);
+  return !isNaN(parsed.getTime()) ? parsed.toISOString() : new Date().toISOString();
+}
+
 /**
  * Parses an uploaded Excel file back into structured transactions and accounts.
  * Enforces file size, container magic bytes (ZIP/OLE2), and prototype pollution stripping.
@@ -421,10 +460,9 @@ export function parseExcelWorkbook(fileBuffer: ArrayBuffer): {
       const row = stripUnsafeKeys(unsafeRow);
       const amountVal = parseFloat(row["Amount (INR)"] || row["Amount"] || "0");
       if (Number.isFinite(amountVal) && amountVal > 0) {
-        const parsedDate = row["Date"] ? new Date(row["Date"]) : new Date();
         transactions.push({
           id: String(row["ID"] || `imported-${Date.now()}-${idx}`),
-          date: !isNaN(parsedDate.getTime()) ? parsedDate.toISOString() : new Date().toISOString(),
+          date: parseExcelDate(row["Date"]),
           type: String(row["Type"] || "expense").toLowerCase(),
           category: String(row["Category"] || "General"),
           account: String(row["Account"] || "Primary Account"),
@@ -445,10 +483,17 @@ export function parseExcelWorkbook(fileBuffer: ArrayBuffer): {
     rawAccRows.forEach((unsafeRow) => {
       const row = stripUnsafeKeys(unsafeRow);
       const bal = parseFloat(row["Current Balance (INR)"] || row["Balance"] || "0");
+      const rawOpening = row["Opening Balance (INR)"];
+      const opening =
+        rawOpening !== undefined && rawOpening !== ""
+          ? parseFloat(rawOpening)
+          : undefined;
       accounts.push({
         name: String(row["Account Name"] || row["Name"] || "Account"),
         type: String(row["Account Type"] || row["Type"] || "bank").toLowerCase(),
         balance: Number.isFinite(bal) ? bal : 0,
+        openingBalance:
+          opening !== undefined && Number.isFinite(opening) ? opening : undefined,
       });
     });
   }
