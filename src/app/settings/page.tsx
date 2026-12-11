@@ -39,6 +39,9 @@ export default function SettingsPage() {
   const [newAccType, setNewAccType] = React.useState<
     "cash" | "bank" | "upi" | "credit_card"
   >("bank");
+  const [newAccBalance, setNewAccBalance] = React.useState("0.00");
+  const [editingBalanceId, setEditingBalanceId] = React.useState<string | null>(null);
+  const [editingBalanceVal, setEditingBalanceVal] = React.useState("");
 
   const [newCatName, setNewCatName] = React.useState("");
   const [newCatType, setNewCatType] = React.useState<"expense" | "income">(
@@ -87,10 +90,17 @@ export default function SettingsPage() {
     localStore.addAccount({
       name: newAccName.trim(),
       type: newAccType,
-      initialBalance: "0.00",
+      initialBalance: newAccBalance || "0.00",
     });
 
     setNewAccName("");
+    setNewAccBalance("0.00");
+    loadSettingsData();
+  };
+
+  const handleSaveAccountBalance = (id: string) => {
+    localStore.updateAccountBalance(id, editingBalanceVal || "0.00");
+    setEditingBalanceId(null);
     loadSettingsData();
   };
 
@@ -297,26 +307,54 @@ export default function SettingsPage() {
             {accounts.map((acc) => (
               <div
                 key={acc.id}
-                className="p-3.5 rounded-2xl vellum-pill flex items-center justify-between"
+                className="p-3.5 rounded-2xl vellum-pill flex items-center justify-between gap-2"
               >
-                <div>
-                  <span className="text-xs font-semibold text-foreground block">
+                <div className="min-w-0">
+                  <span className="text-xs font-semibold text-foreground block truncate">
                     {acc.name}
                   </span>
                   <span className="text-[10px] text-muted-foreground uppercase">
                     {acc.type}
                   </span>
                 </div>
-                <span className="text-xs font-medium tabular-mono text-foreground">
-                  {formatINR(acc.initialBalance || "0.00")}
-                </span>
+                {editingBalanceId === acc.id ? (
+                  <div className="flex items-center gap-1.5">
+                    <Input
+                      type="number"
+                      step="0.01"
+                      value={editingBalanceVal}
+                      onChange={(e) => setEditingBalanceVal(e.target.value)}
+                      className="h-8 w-24 text-xs tabular-mono text-right px-2"
+                    />
+                    <Button
+                      type="button"
+                      size="sm"
+                      onClick={() => handleSaveAccountBalance(acc.id)}
+                      className="h-8 px-2.5 text-[11px]"
+                    >
+                      Save
+                    </Button>
+                  </div>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setEditingBalanceId(acc.id);
+                      setEditingBalanceVal(acc.initialBalance || "0.00");
+                    }}
+                    title="Click to adjust opening balance"
+                    className="text-xs font-medium tabular-mono text-foreground hover:underline"
+                  >
+                    {formatINR(acc.initialBalance || "0.00")}
+                  </button>
+                )}
               </div>
             ))}
           </div>
 
           <form
             onSubmit={handleCreateAccount}
-            className="pt-3 border-t border-black/[0.06] dark:border-white/[0.08] grid grid-cols-1 sm:grid-cols-4 gap-2.5 items-end"
+            className="pt-3 border-t border-black/[0.06] dark:border-white/[0.08] grid grid-cols-1 sm:grid-cols-5 gap-2.5 items-end"
           >
             <div className="sm:col-span-2">
               <label className="text-[11px] font-semibold text-muted-foreground block mb-1">
@@ -343,6 +381,19 @@ export default function SettingsPage() {
                 <option value="cash">Cash</option>
                 <option value="credit_card">Card</option>
               </Select>
+            </div>
+            <div>
+              <label className="text-[11px] font-semibold text-muted-foreground block mb-1">
+                Opening (₹)
+              </label>
+              <Input
+                type="number"
+                step="0.01"
+                value={newAccBalance}
+                onChange={(e) => setNewAccBalance(e.target.value)}
+                placeholder="0.00"
+                className="h-9 text-xs tabular-mono"
+              />
             </div>
             <Button type="submit" size="sm" className="h-9 text-xs">
               <Plus className="w-3.5 h-3.5 mr-1" /> Add

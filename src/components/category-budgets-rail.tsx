@@ -372,23 +372,33 @@ export function CategoryBudgetsRail({
           </p>
         )}
 
-        {onExportExcel && (
+        <div className="pt-2 border-t border-black/[0.06] dark:border-white/[0.07] space-y-1.5">
           <button
             type="button"
-            onClick={onExportExcel}
-            className="pt-2 border-t border-black/[0.06] dark:border-white/[0.07] w-full flex items-center justify-between text-[11px] text-muted-foreground hover:text-foreground transition-colors"
+            onClick={() => window.dispatchEvent(new CustomEvent("vellum-open-excel-hub"))}
+            className="w-full flex items-center justify-between text-[11px] text-muted-foreground hover:text-foreground transition-colors"
           >
             <span className="flex items-center gap-1.5 truncate">
               <FileSpreadsheet className="w-3.5 h-3.5 text-status-safe shrink-0" />
               <span className="truncate">
                 {linkedExcelName
-                  ? `Auto-syncing: ${linkedExcelName}`
-                  : "Export .xlsx workbook"}
+                  ? `Synced: ${linkedExcelName}`
+                  : "Attach or create Excel (.xlsx)"}
               </span>
             </span>
             <ArrowUpRight className="w-3.5 h-3.5 shrink-0" />
           </button>
-        )}
+
+          {onExportExcel && (
+            <button
+              type="button"
+              onClick={onExportExcel}
+              className="w-full text-left text-[11px] text-muted-foreground/80 hover:text-foreground transition-colors pl-5"
+            >
+              Download snapshot (.xlsx)
+            </button>
+          )}
+        </div>
       </div>
     </aside>
   );

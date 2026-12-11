@@ -78,6 +78,12 @@ export function AppNav({
     localStore.getLinkedExcelFileName().then(setLinkedFile);
   }, [excelModalOpen]);
 
+  React.useEffect(() => {
+    const openHub = () => setExcelModalOpen(true);
+    window.addEventListener("vellum-open-excel-hub", openHub);
+    return () => window.removeEventListener("vellum-open-excel-hub", openHub);
+  }, []);
+
   return (
     <div className="min-h-screen flex flex-col pb-20 md:pb-10">
       <ExcelHubModal

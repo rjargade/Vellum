@@ -15,6 +15,7 @@ import {
   storeLinkedFileHandle,
   clearLinkedFileHandle,
   pickOrLinkExcelFile,
+  attachExistingExcelFile,
   parseExcelWorkbook,
   type ExcelTransactionRow,
   type ExcelAccountRow,
@@ -64,9 +65,9 @@ const STORAGE_KEYS = {
 };
 
 export const DEFAULT_ACCOUNTS: StoredAccount[] = [
-  { id: "acc-bank", name: "Bank Account (Primary)", type: "bank", initialBalance: "25000.00" },
-  { id: "acc-upi", name: "UPI (GPay / PhonePe)", type: "upi", initialBalance: "5000.00" },
-  { id: "acc-cash", name: "Cash Wallet", type: "cash", initialBalance: "2000.00" },
+  { id: "acc-bank", name: "Bank Account (Primary)", type: "bank", initialBalance: "0.00" },
+  { id: "acc-upi", name: "UPI (GPay / PhonePe)", type: "upi", initialBalance: "0.00" },
+  { id: "acc-cash", name: "Cash Wallet", type: "cash", initialBalance: "0.00" },
   { id: "acc-card", name: "Credit Card", type: "credit_card", initialBalance: "0.00" },
 ];
 
@@ -180,11 +181,30 @@ export const localStore = {
   // Accounts
   // -----------------------------------------------------------------
   getAccounts(): StoredAccount[] {
-    const accs = getLocalItem<StoredAccount[]>(STORAGE_KEYS.ACCOUNTS, []);
+    let accs = getLocalItem<StoredAccount[]>(STORAGE_KEYS.ACCOUNTS, []);
     if (accs.length === 0) {
       setLocalItem(STORAGE_KEYS.ACCOUNTS, DEFAULT_ACCOUNTS);
       return DEFAULT_ACCOUNTS;
     }
+
+    // One-time migration: clear legacy sample balances (25000/5000/2000) so users start at 0
+    if (typeof window !== "undefined" && !localStorage.getItem("vellum_zero_init_v1")) {
+      const hasLegacyDefaults =
+        accs.length === 4 &&
+        accs[0]?.id === "acc-bank" &&
+        accs[0]?.initialBalance === "25000.00" &&
+        accs[1]?.id === "acc-upi" &&
+        accs[1]?.initialBalance === "5000.00" &&
+        accs[2]?.id === "acc-cash" &&
+        accs[2]?.initialBalance === "2000.00";
+
+      if (hasLegacyDefaults) {
+        accs = DEFAULT_ACCOUNTS;
+        setLocalItem(STORAGE_KEYS.ACCOUNTS, accs);
+      }
+      localStorage.setItem("vellum_zero_init_v1", "1");
+    }
+
     return accs;
   },
 
@@ -192,12 +212,24 @@ export const localStore = {
     const accs = this.getAccounts();
     const newAcc: StoredAccount = {
       ...acc,
+      initialBalance: acc.initialBalance || "0.00",
       id: `acc-${Date.now()}`,
     };
     accs.push(newAcc);
     setLocalItem(STORAGE_KEYS.ACCOUNTS, accs);
     this.triggerAutoSaveToExcel();
     return newAcc;
+  },
+
+  updateAccountBalance(id: string, initialBalance: string): StoredAccount | null {
+    const accs = this.getAccounts();
+    const idx = accs.findIndex((a) => a.id === id);
+    if (idx === -1) return null;
+    const p = rupeesToPaise(initialBalance || "0");
+    accs[idx] = { ...accs[idx], initialBalance: (Number(p) / 100).toFixed(2) };
+    setLocalItem(STORAGE_KEYS.ACCOUNTS, accs);
+    this.triggerAutoSaveToExcel();
+    return accs[idx];
   },
 
   // -----------------------------------------------------------------
@@ -490,13 +522,13 @@ export const localStore = {
   },
 
   /**
-   * Links a local file on the user's computer via File System Access API
+   * Creates a new local Excel file via File System Access API where everything is stored
    */
   async linkLocalExcelFile(): Promise<string | null> {
     const handle = await pickOrLinkExcelFile();
     if (!handle) return null;
 
-    // Immediately write current data into the newly linked file
+    // Immediately write current data into the newly created file
     const data = this.prepareExcelData();
     const wb = createSpendWiseWorkbook(data);
     await saveToLinkedExcelFile(handle, wb);
@@ -505,6 +537,32 @@ export const localStore = {
       localStorage.setItem(STORAGE_KEYS.LINKED_FILE_NAME, handle.name);
     }
     return handle.name;
+  },
+
+  /**
+   * Attaches an existing Excel (.xlsx) file on disk, imports its entries, and keeps it synced
+   */
+  async attachLocalExcelFile(): Promise<{ fileName: string; importedCount: number } | null> {
+    const attached = await attachExistingExcelFile();
+    if (!attached) return null;
+
+    let importedCount = 0;
+    try {
+      const res = await this.importFromExcel(attached.buffer, { allowEmpty: true });
+      importedCount = res.importedCount;
+    } catch {
+      // File may be blank or new; initialize it with Vellum structure
+    }
+
+    // Write back synchronized workbook structure so all tabs remain up to date
+    const data = this.prepareExcelData();
+    const wb = createSpendWiseWorkbook(data);
+    await saveToLinkedExcelFile(attached.handle, wb);
+
+    if (typeof window !== "undefined") {
+      localStorage.setItem(STORAGE_KEYS.LINKED_FILE_NAME, attached.handle.name);
+    }
+    return { fileName: attached.handle.name, importedCount };
   },
 
   /**
@@ -530,9 +588,12 @@ export const localStore = {
   /**
    * Imports an uploaded Excel file, parsing its transactions and accounts into local storage
    */
-  async importFromExcel(fileBuffer: ArrayBuffer): Promise<{ importedCount: number }> {
+  async importFromExcel(
+    fileBuffer: ArrayBuffer,
+    options?: { allowEmpty?: boolean }
+  ): Promise<{ importedCount: number }> {
     const parsed = parseExcelWorkbook(fileBuffer);
-    if (!parsed.transactions.length) {
+    if (!parsed.transactions.length && !options?.allowEmpty) {
       throw new Error("No valid transactions found in the uploaded Excel workbook.");
     }
 

@@ -2,13 +2,24 @@
 
 import * as React from "react";
 import { toSafeCsvCell } from "@/lib/sanitize";
+import { formatINR } from "@/lib/finance";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
+import { ChartWrapper } from "@/components/ui/chart-wrapper";
 import { AppNav } from "@/components/app-nav";
-import { DailySpendChart } from "@/components/daily-spend-chart";
 import { QuickAddSheet } from "@/components/quick-add-sheet";
-import { Download, Printer } from "lucide-react";
+import {
+  BarChart,
+  Bar,
+  PieChart,
+  Pie,
+  Cell,
+  XAxis,
+  YAxis,
+  Tooltip,
+} from "recharts";
+import { Download, Printer, PieChart as PieChartIcon, BarChart3 } from "lucide-react";
 
 export default function ReportsPage() {
   const [selectedMonth, setSelectedMonth] = React.useState(
@@ -33,9 +44,39 @@ export default function ReportsPage() {
         name: c.category,
         color: c.color,
         count: monthTxs.filter((t) => t.categoryName === c.category).length,
+        amount: c.amount,
         amountFormatted: c.formattedAmount,
         percentage: c.percentage,
       }));
+
+      // Build full day-by-day bar chart series for the selected month
+      const [yStr, mStr] = selectedMonth.split("-");
+      const year = parseInt(yStr, 10);
+      const mon = parseInt(mStr, 10);
+      const daysInMonth =
+        !isNaN(year) && !isNaN(mon) ? new Date(year, mon, 0).getDate() : 30;
+      const spendByDay = new Map<string, number>();
+      const incomeByDay = new Map<string, number>();
+
+      for (const tx of monthTxs) {
+        const dayKey = tx.date.slice(0, 10);
+        const amt = parseFloat(tx.amount) || 0;
+        if (["expense", "lent", "repayment_made"].includes(tx.type)) {
+          spendByDay.set(dayKey, (spendByDay.get(dayKey) || 0) + amt);
+        } else if (["income", "repayment_received"].includes(tx.type)) {
+          incomeByDay.set(dayKey, (incomeByDay.get(dayKey) || 0) + amt);
+        }
+      }
+
+      const dailyBars = [];
+      for (let d = 1; d <= daysInMonth; d++) {
+        const iso = `${selectedMonth}-${String(d).padStart(2, "0")}`;
+        dailyBars.push({
+          day: String(d),
+          expense: spendByDay.get(iso) || 0,
+          income: incomeByDay.get(iso) || 0,
+        });
+      }
 
       setReportData({
         totals: {
@@ -44,10 +85,7 @@ export default function ReportsPage() {
           netSavingsFormatted: monthly.netSavingsFormatted,
         },
         categories: categoriesWithCount,
-        topCategories: [...categoriesWithCount]
-          .sort((a, b) => b.percentage - a.percentage)
-          .slice(0, 3),
-        dailySpend: monthly.dailySpend,
+        dailyBars,
         transactions: monthTxs,
       });
 
@@ -107,6 +145,14 @@ export default function ReportsPage() {
     document.body.removeChild(link);
   };
 
+  const pieData =
+    reportData?.categories?.map((cat: any) => ({
+      name: cat.name,
+      value: cat.amount,
+      percentage: cat.percentage,
+      color: cat.color,
+    })) || [];
+
   return (
     <AppNav
       selectedMonth={selectedMonth}
@@ -114,7 +160,7 @@ export default function ReportsPage() {
       onOpenQuickAdd={() => setQuickAddOpen(true)}
       onDataChanged={loadReport}
     >
-      <div className="container max-w-5xl py-7 sm:py-10 space-y-8 print:p-0">
+      <div className="container max-w-6xl py-7 sm:py-10 space-y-8 print:p-0">
         {/* Header */}
         <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 print:hidden">
           <div>
@@ -183,12 +229,164 @@ export default function ReportsPage() {
           </div>
         )}
 
-        {/* Daily Spend Rhythm */}
-        <div className="print:hidden">
-          <DailySpendChart
-            month={selectedMonth}
-            dailySpend={reportData?.dailySpend || []}
-          />
+        {/* Bar Graph + Pie Chart Row */}
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 print:hidden">
+          {/* Bar Graph */}
+          <Card className="p-6 space-y-4">
+            <div className="flex items-start justify-between gap-2">
+              <div>
+                <h2 className="font-serif text-2xl text-foreground">
+                  Daily Cash Flow (Bar Graph)
+                </h2>
+                <p className="text-xs text-muted-foreground mt-0.5">
+                  Daily expenses vs income for{" "}
+                  <span className="tabular-mono">{selectedMonth}</span>
+                </p>
+              </div>
+              <BarChart3 className="w-4 h-4 text-muted-foreground mt-1" />
+            </div>
+
+            {isLoading ? (
+              <Skeleton className="h-64 w-full" />
+            ) : (
+              <ChartWrapper height={260}>
+                {(colors) => (
+                  <BarChart data={reportData?.dailyBars || []}>
+                    <XAxis
+                      dataKey="day"
+                      stroke={colors.textColor}
+                      fontSize={10}
+                      tickLine={false}
+                      axisLine={false}
+                    />
+                    <YAxis
+                      stroke={colors.textColor}
+                      fontSize={10}
+                      tickLine={false}
+                      axisLine={false}
+                      tickFormatter={(v) => `₹${v}`}
+                    />
+                    <Tooltip
+                      contentStyle={{
+                        backgroundColor: colors.tooltipBg,
+                        borderColor: colors.tooltipBorder,
+                        borderRadius: "14px",
+                        color: colors.isDark ? "#F4F4F5" : "#141413",
+                        fontSize: "12px",
+                        fontFamily: "var(--font-mono)",
+                      }}
+                      formatter={(val: number, name: string) => [
+                        formatINR(val.toFixed(2)),
+                        name === "income" ? "Income" : "Expense",
+                      ]}
+                    />
+                    <Bar
+                      dataKey="expense"
+                      fill={colors.expense}
+                      radius={[4, 4, 0, 0]}
+                    />
+                    <Bar
+                      dataKey="income"
+                      fill={colors.income}
+                      radius={[4, 4, 0, 0]}
+                    />
+                  </BarChart>
+                )}
+              </ChartWrapper>
+            )}
+          </Card>
+
+          {/* Pie Chart */}
+          <Card className="p-6 space-y-4">
+            <div className="flex items-start justify-between gap-2">
+              <div>
+                <h2 className="font-serif text-2xl text-foreground">
+                  Category Share (Pie Chart)
+                </h2>
+                <p className="text-xs text-muted-foreground mt-0.5">
+                  Proportion of spending across categories
+                </p>
+              </div>
+              <PieChartIcon className="w-4 h-4 text-muted-foreground mt-1" />
+            </div>
+
+            {isLoading ? (
+              <Skeleton className="h-64 w-full" />
+            ) : pieData.length === 0 ? (
+              <div className="h-64 flex flex-col items-center justify-center text-center p-4">
+                <PieChartIcon className="w-8 h-8 text-muted-foreground/40 mb-2" />
+                <p className="text-xs text-muted-foreground">
+                  Log expenses in <span className="tabular-mono">{selectedMonth}</span> to view the pie chart breakdown.
+                </p>
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 sm:grid-cols-[220px_1fr] items-center gap-4">
+                <ChartWrapper height={230}>
+                  {(colors) => (
+                    <PieChart>
+                      <Pie
+                        data={pieData}
+                        dataKey="value"
+                        nameKey="name"
+                        cx="50%"
+                        cy="50%"
+                        innerRadius={52}
+                        outerRadius={88}
+                        paddingAngle={3}
+                        stroke="none"
+                      >
+                        {pieData.map((entry: any, idx: number) => (
+                          <Cell
+                            key={`pie-cell-${idx}`}
+                            fill={
+                              entry.color ||
+                              colors.categories[idx % colors.categories.length]
+                            }
+                          />
+                        ))}
+                      </Pie>
+                      <Tooltip
+                        contentStyle={{
+                          backgroundColor: colors.tooltipBg,
+                          borderColor: colors.tooltipBorder,
+                          borderRadius: "14px",
+                          color: colors.isDark ? "#F4F4F5" : "#141413",
+                          fontSize: "12px",
+                          fontFamily: "var(--font-mono)",
+                        }}
+                        formatter={(val: number) => [
+                          formatINR(val.toFixed(2)),
+                          "Spent",
+                        ]}
+                      />
+                    </PieChart>
+                  )}
+                </ChartWrapper>
+
+                <div className="space-y-2 max-h-56 overflow-y-auto pr-1">
+                  {pieData.map((entry: any) => (
+                    <div
+                      key={entry.name}
+                      className="flex items-center justify-between gap-2 text-xs"
+                    >
+                      <span className="flex items-center gap-2 min-w-0">
+                        <span
+                          className="w-2.5 h-2.5 rounded-full shrink-0"
+                          style={{ backgroundColor: entry.color }}
+                        />
+                        <span className="truncate text-foreground font-medium">
+                          {entry.name}
+                        </span>
+                      </span>
+                      <span className="tabular-mono text-muted-foreground shrink-0">
+                        {entry.percentage}%
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+          </Card>
         </div>
 
         {/* Category Breakdown Table */}

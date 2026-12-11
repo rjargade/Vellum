@@ -273,7 +273,7 @@ export async function clearLinkedFileHandle(): Promise<void> {
 }
 
 /**
- * Requests the user to pick an existing Excel file or create a new one to link
+ * Requests the user to create a new Excel file on disk where all ledger data is stored
  */
 export async function pickOrLinkExcelFile(): Promise<FileSystemFileHandle | null> {
   if (typeof window === "undefined" || !(window as any).showSaveFilePicker) {
@@ -282,7 +282,7 @@ export async function pickOrLinkExcelFile(): Promise<FileSystemFileHandle | null
 
   try {
     const handle: FileSystemFileHandle = await (window as any).showSaveFilePicker({
-      suggestedName: "SpendWise_Expenses.xlsx",
+      suggestedName: "Vellum_Ledger.xlsx",
       types: [
         {
           description: "Microsoft Excel Workbook (*.xlsx)",
@@ -295,6 +295,52 @@ export async function pickOrLinkExcelFile(): Promise<FileSystemFileHandle | null
 
     await storeLinkedFileHandle(handle);
     return handle;
+  } catch (err: any) {
+    if (err.name === "AbortError") {
+      return null;
+    }
+    throw err;
+  }
+}
+
+/**
+ * Lets the user attach an existing Excel (.xlsx) file from disk, reads its contents, and stores the handle for auto-save
+ */
+export async function attachExistingExcelFile(): Promise<{
+  handle: FileSystemFileHandle;
+  buffer: ArrayBuffer;
+} | null> {
+  if (typeof window === "undefined" || !(window as any).showOpenFilePicker) {
+    throw new Error("File System Access API is not supported in this browser. Use Import .xlsx below instead.");
+  }
+
+  try {
+    const [handle]: FileSystemFileHandle[] = await (window as any).showOpenFilePicker({
+      multiple: false,
+      types: [
+        {
+          description: "Microsoft Excel Workbook (*.xlsx)",
+          accept: {
+            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": [".xlsx"],
+          },
+        },
+      ],
+    });
+    if (!handle) return null;
+
+    // Request readwrite permission upfront so auto-append works immediately
+    const opts = { mode: "readwrite" as const };
+    if ((handle as any).queryPermission && (await (handle as any).queryPermission(opts)) !== "granted") {
+      const perm = await (handle as any).requestPermission(opts);
+      if (perm !== "granted") {
+        throw new Error("Write permission is required to sync changes back to your attached Excel file.");
+      }
+    }
+
+    const file = await handle.getFile();
+    const buffer = await file.arrayBuffer();
+    await storeLinkedFileHandle(handle);
+    return { handle, buffer };
   } catch (err: any) {
     if (err.name === "AbortError") {
       return null;

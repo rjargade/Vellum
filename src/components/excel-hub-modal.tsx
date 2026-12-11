@@ -10,7 +10,8 @@ import {
   FolderSync,
   AlertCircle,
   X,
-  Link2,
+  FilePlus2,
+  FolderOpen,
   Unlink,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -32,6 +33,7 @@ export function ExcelHubModal({
     null
   );
   const [isLinking, setIsLinking] = React.useState(false);
+  const [isAttaching, setIsAttaching] = React.useState(false);
   const [isImporting, setIsImporting] = React.useState(false);
   const [message, setMessage] = React.useState<{
     text: string;
@@ -48,7 +50,7 @@ export function ExcelHubModal({
 
   if (!open) return null;
 
-  const handleLinkFile = async () => {
+  const handleCreateNewFile = async () => {
     try {
       setIsLinking(true);
       setMessage(null);
@@ -57,17 +59,43 @@ export function ExcelHubModal({
         setLinkedFileName(fileName);
         setMessage({
           type: "success",
-          text: `Linked "${fileName}". Every entry now auto-appends directly to this workbook.`,
+          text: `Created "${fileName}". Every entry, edit, and balance now saves directly to this Excel file.`,
         });
         onDataChanged?.();
       }
     } catch (err: any) {
       setMessage({
         type: "error",
-        text: err.message || "Failed to link local Excel file",
+        text: err.message || "Failed to create local Excel file",
       });
     } finally {
       setIsLinking(false);
+    }
+  };
+
+  const handleAttachExistingFile = async () => {
+    try {
+      setIsAttaching(true);
+      setMessage(null);
+      const res = await localStore.attachLocalExcelFile();
+      if (res) {
+        setLinkedFileName(res.fileName);
+        setMessage({
+          type: "success",
+          text:
+            res.importedCount > 0
+              ? `Attached "${res.fileName}" and loaded ${res.importedCount} entries. All future changes will sync to it.`
+              : `Attached "${res.fileName}". All transactions and accounts will be stored in this file.`,
+        });
+        onDataChanged?.();
+      }
+    } catch (err: any) {
+      setMessage({
+        type: "error",
+        text: err.message || "Failed to attach existing Excel file",
+      });
+    } finally {
+      setIsAttaching(false);
     }
   };
 
@@ -76,7 +104,7 @@ export function ExcelHubModal({
     setLinkedFileName(null);
     setMessage({
       type: "success",
-      text: "Local Excel file unlinked. You can export or link another file anytime.",
+      text: "Local Excel file unlinked. You can attach or create another workbook anytime.",
     });
   };
 
@@ -136,10 +164,10 @@ export function ExcelHubModal({
             </div>
             <div>
               <h2 className="font-serif text-xl text-foreground">
-                Excel Integration Hub
+                Excel Storage Hub
               </h2>
               <p className="text-xs text-muted-foreground">
-                Local-first &bull; Your ledger stays in your workbook
+                Attach an existing .xlsx or create a new workbook
               </p>
             </div>
           </div>
@@ -172,18 +200,19 @@ export function ExcelHubModal({
           </div>
         )}
 
-        {/* Feature 1: Local File Auto-Sync */}
+        {/* Feature 1: Attach or Create Local Excel File */}
         <Card className="p-5 space-y-3.5">
           <div className="space-y-1">
             <div className="flex items-center gap-2">
               <FolderSync className="w-4 h-4 text-foreground dark:text-primary" />
               <h3 className="text-sm font-semibold text-foreground">
-                Direct Local File Auto-Append
+                Live Excel Workbook (.xlsx)
               </h3>
             </div>
             <p className="text-xs text-muted-foreground leading-relaxed">
-              Link an Excel (.xlsx) file on your computer. Adding or editing
-              entries automatically updates your workbook on disk.
+              Attach an existing Excel file from your computer or create a new
+              one. All transactions, accounts, and totals are automatically
+              stored in that file.
             </p>
           </div>
 
@@ -207,26 +236,37 @@ export function ExcelHubModal({
               </div>
             </div>
           ) : (
-            <Button
-              onClick={handleLinkFile}
-              disabled={isLinking}
-              className="w-full text-xs h-10"
-            >
-              <Link2 className="w-3.5 h-3.5 mr-1.5" />
-              {isLinking ? "Selecting..." : "Link or Create Local Excel File"}
-            </Button>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+              <Button
+                onClick={handleAttachExistingFile}
+                disabled={isAttaching || isLinking}
+                variant="outline"
+                className="w-full text-xs h-10"
+              >
+                <FolderOpen className="w-3.5 h-3.5 mr-1.5" />
+                {isAttaching ? "Attaching..." : "Attach Existing Excel"}
+              </Button>
+              <Button
+                onClick={handleCreateNewFile}
+                disabled={isLinking || isAttaching}
+                className="w-full text-xs h-10"
+              >
+                <FilePlus2 className="w-3.5 h-3.5 mr-1.5" />
+                {isLinking ? "Creating..." : "Create New Excel"}
+              </Button>
+            </div>
           )}
         </Card>
 
-        {/* Feature 2 & 3: Export & Import */}
+        {/* Feature 2 & 3: Download / Import fallback */}
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <Card className="p-4 space-y-3">
             <div className="space-y-1">
               <h3 className="text-xs font-semibold text-foreground">
-                Export Workbook
+                Download Snapshot
               </h3>
               <p className="text-[11px] text-muted-foreground">
-                Download formatted multi-tab .xlsx snapshot.
+                Save a multi-tab .xlsx copy anytime.
               </p>
             </div>
             <Button
@@ -242,10 +282,10 @@ export function ExcelHubModal({
           <Card className="p-4 space-y-3">
             <div className="space-y-1">
               <h3 className="text-xs font-semibold text-foreground">
-                Import Workbook
+                Import File Copy
               </h3>
               <p className="text-[11px] text-muted-foreground">
-                Merge transactions from an existing .xlsx file.
+                Upload a .xlsx workbook to merge entries.
               </p>
             </div>
             <input
@@ -263,7 +303,7 @@ export function ExcelHubModal({
               className="w-full text-xs"
             >
               <Upload className="w-3.5 h-3.5 mr-1.5" />
-              {isImporting ? "Importing..." : "Import .xlsx"}
+              {isImporting ? "Importing..." : "Upload .xlsx"}
             </Button>
           </Card>
         </div>
