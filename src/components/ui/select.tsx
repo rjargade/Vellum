@@ -12,11 +12,8 @@ const Select = React.forwardRef<HTMLSelectElement, SelectProps>(
         <select
           ref={ref}
           className={cn(
-            "flex h-12 w-full appearance-none rounded-2xl px-4 py-2 pr-10 text-sm transition-all duration-150 focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-50 cursor-pointer",
-            // Light glass
-            "bg-white/70 border border-slate-200/80 shadow-[inset_1px_1px_3px_rgba(0,0,0,0.06)] focus-visible:ring-2 focus-visible:ring-primary text-slate-900",
-            // Dark clay
-            "dark:bg-[#151722] dark:border-black/30 dark:shadow-clay-input dark:text-foreground dark:focus-visible:ring-primary/80",
+            "flex h-11 w-full appearance-none rounded-2xl px-4 py-2 pr-10 text-sm text-foreground transition-all duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50 cursor-pointer",
+            "vellum-pill dark:[&>option]:bg-[#18181B] dark:[&>option]:text-[#F4F4F5]",
             className
           )}
           {...props}

@@ -1,11 +1,13 @@
 "use client";
 
 import * as React from "react";
+import { motion } from "framer-motion";
 import { cn } from "@/lib/utils";
 
 interface TabsContextValue {
   value: string;
   onValueChange: (val: string) => void;
+  layoutGroupId: string;
 }
 
 const TabsContext = React.createContext<TabsContextValue | null>(null);
@@ -26,9 +28,12 @@ export function Tabs({
   const [currentValue, setCurrentValue] = React.useState(defaultValue || "");
   const activeValue = value !== undefined ? value : currentValue;
   const setActiveValue = onValueChange || setCurrentValue;
+  const layoutGroupId = React.useId();
 
   return (
-    <TabsContext.Provider value={{ value: activeValue, onValueChange: setActiveValue }}>
+    <TabsContext.Provider
+      value={{ value: activeValue, onValueChange: setActiveValue, layoutGroupId }}
+    >
       <div className={cn("flex flex-col space-y-4", className)}>{children}</div>
     </TabsContext.Provider>
   );
@@ -45,11 +50,7 @@ export function TabsList({
     <div
       role="tablist"
       className={cn(
-        "inline-flex p-1.5 items-center justify-center rounded-2xl transition-all",
-        // Light glass container
-        "bg-white/50 backdrop-blur-md border border-white/60 shadow-sm",
-        // Dark clay container
-        "dark:bg-[#161824] dark:border-white/[0.04] dark:shadow-clay-input",
+        "inline-flex p-1 items-center rounded-2xl vellum-inset-track",
         className
       )}
     >
@@ -79,14 +80,22 @@ export function TabsTrigger({
       aria-selected={isActive}
       onClick={() => ctx.onValueChange(value)}
       className={cn(
-        "inline-flex items-center justify-center whitespace-nowrap rounded-xl px-4 py-2 text-xs font-semibold transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary",
+        "relative inline-flex items-center justify-center whitespace-nowrap rounded-xl px-4 py-1.5 text-xs font-semibold transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
         isActive
-          ? "bg-white text-slate-900 shadow-sm dark:bg-card dark:text-foreground dark:shadow-clay-btn"
+          ? "text-primary-foreground"
           : "text-muted-foreground hover:text-foreground",
         className
       )}
     >
-      {children}
+      {isActive && (
+        <motion.span
+          layoutId={`vellum-tab-pill-${ctx.layoutGroupId}`}
+          transition={{ type: "spring", stiffness: 380, damping: 32 }}
+          className="absolute inset-0 rounded-xl vellum-cta"
+          aria-hidden="true"
+        />
+      )}
+      <span className="relative z-10">{children}</span>
     </button>
   );
 }

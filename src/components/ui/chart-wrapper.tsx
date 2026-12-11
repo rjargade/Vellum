@@ -42,44 +42,44 @@ export function ChartWrapper({
   const colors: ChartThemeColors = isDark
     ? {
         isDark: true,
-        textColor: "#94A3B8", // slate-400
+        textColor: "#9CA3AF",
         gridColor: "rgba(255, 255, 255, 0.08)",
-        tooltipBg: "#1C1F2E",
+        tooltipBg: "rgba(28, 28, 32, 0.92)",
         tooltipBorder: "rgba(255, 255, 255, 0.12)",
-        primary: "#B8B5FF", // pastel lavender
-        expense: "#FF8E8E", // pastel coral
-        income: "#7CE495", // pastel mint
-        lent: "#FFB396", // pastel peach
-        borrowed: "#8BD3DD", // pastel sky
+        primary: "#F97316",
+        expense: "#F97316",
+        income: "#22C55E",
+        lent: "#FB923C",
+        borrowed: "#EF4444",
         categories: [
-          "#B8B5FF",
-          "#7CE495",
-          "#FFB396",
-          "#8BD3DD",
-          "#FF8E8E",
-          "#FDE68A",
-          "#C084FC",
+          "#F97316",
+          "#22C55E",
+          "#FB923C",
+          "#A1A1AA",
+          "#EF4444",
+          "#D97706",
+          "#71717A",
         ],
       }
     : {
         isDark: false,
-        textColor: "#475569", // slate-600
-        gridColor: "rgba(0, 0, 0, 0.06)",
-        tooltipBg: "rgba(255, 255, 255, 0.95)",
-        tooltipBorder: "rgba(0, 0, 0, 0.1)",
-        primary: "#4F46E5", // indigo-600
-        expense: "#E11D48", // rose-600
-        income: "#059669", // emerald-600
-        lent: "#D97706", // amber-600
-        borrowed: "#7C3AED", // violet-600
+        textColor: "#6B6A64",
+        gridColor: "rgba(20, 20, 19, 0.08)",
+        tooltipBg: "#F9F7F3",
+        tooltipBorder: "rgba(20, 20, 19, 0.12)",
+        primary: "#1C1B19",
+        expense: "#1C1B19",
+        income: "#15803D",
+        lent: "#C2410C",
+        borrowed: "#DC2626",
         categories: [
-          "#4F46E5",
-          "#0D9488",
-          "#E11D48",
-          "#D97706",
-          "#7C3AED",
-          "#0284C7",
-          "#DB2777",
+          "#1C1B19",
+          "#C2410C",
+          "#15803D",
+          "#6B6A64",
+          "#DC2626",
+          "#854D0E",
+          "#44403C",
         ],
       };
 
@@ -90,7 +90,7 @@ export function ChartWrapper({
           {children(colors) as React.ReactElement}
         </ResponsiveContainer>
       ) : (
-        <div className="w-full h-full flex items-center justify-center animate-pulse bg-muted/20 rounded-2xl" />
+        <div className="w-full h-full flex items-center justify-center animate-pulse vellum-inset-track rounded-2xl" />
       )}
     </div>
   );

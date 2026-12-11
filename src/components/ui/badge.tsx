@@ -3,26 +3,22 @@ import { cva, type VariantProps } from "class-variance-authority";
 import { cn } from "@/lib/utils";
 
 const badgeVariants = cva(
-  "inline-flex items-center rounded-full px-3 py-1 text-xs font-semibold transition-all duration-150 focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2",
+  "inline-flex items-center rounded-full px-3 py-1 text-xs font-medium transition-all duration-150 focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2",
   {
     variants: {
       variant: {
-        default:
-          "bg-primary text-primary-foreground shadow-sm dark:shadow-clay-btn",
-        secondary:
-          "bg-secondary text-secondary-foreground hover:bg-secondary/80 dark:bg-card dark:shadow-clay-btn",
-        outline:
-          "text-foreground border border-border/80 bg-background/50 backdrop-blur-sm",
+        default: "vellum-cta",
+        secondary: "vellum-pill text-foreground",
+        outline: "vellum-pill text-muted-foreground",
         expense:
-          "bg-semantic-expense text-semantic-expense-fg shadow-sm dark:shadow-clay-btn",
+          "bg-status-overspend/10 text-status-overspend border border-status-overspend/25",
         income:
-          "bg-semantic-income text-semantic-income-fg shadow-sm dark:shadow-clay-btn",
+          "bg-status-safe/10 text-status-safe border border-status-safe/25",
         lent:
-          "bg-semantic-lent text-semantic-lent-fg shadow-sm dark:shadow-clay-btn",
+          "bg-status-warning/10 text-status-warning border border-status-warning/25",
         borrowed:
-          "bg-semantic-borrowed text-semantic-borrowed-fg shadow-sm dark:shadow-clay-btn",
-        clay:
-          "bg-[#24283A] text-foreground border border-white/[0.05] shadow-clay-btn",
+          "bg-status-overspend/10 text-status-overspend border border-status-overspend/25",
+        clay: "vellum-pill text-foreground",
       },
     },
     defaultVariants: {

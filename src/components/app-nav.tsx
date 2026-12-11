@@ -3,19 +3,21 @@
 import * as React from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { motion } from "framer-motion";
 import {
+  ChevronLeft,
+  ChevronRight,
+  Search,
+  Plus,
+  FileSpreadsheet,
   LayoutDashboard,
   Receipt,
   PieChart,
   Settings,
-  Plus,
-  FileSpreadsheet,
-  Download,
-  FolderSync,
-  Sparkles,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { ThemeToggle } from "@/components/ui/theme-toggle";
+import { Button } from "@/components/ui/button";
 import { ExcelHubModal } from "./excel-hub-modal";
 import { localStore } from "@/lib/local-store";
 
@@ -27,31 +29,57 @@ interface AppNavProps {
   };
   onOpenQuickAdd?: () => void;
   onDataChanged?: () => void;
+  selectedMonth?: string; // YYYY-MM
+  onMonthChange?: (month: string) => void;
+  searchQuery?: string;
+  onSearchChange?: (query: string) => void;
   children: React.ReactNode;
 }
 
 const NAV_ITEMS = [
-  { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
-  { href: "/transactions", label: "Transactions", icon: Receipt },
+  { href: "/dashboard", label: "Ledger", icon: LayoutDashboard },
+  { href: "/transactions", label: "Passbook", icon: Receipt },
   { href: "/reports", label: "Reports", icon: PieChart },
   { href: "/settings", label: "Settings", icon: Settings },
 ];
 
-export function AppNav({ user, onOpenQuickAdd, onDataChanged, children }: AppNavProps) {
+function shiftYearMonth(ym: string, delta: number): string {
+  const [yStr, mStr] = ym.split("-");
+  const y = parseInt(yStr, 10);
+  const m = parseInt(mStr, 10);
+  if (isNaN(y) || isNaN(m)) return ym;
+  const d = new Date(Date.UTC(y, m - 1 + delta, 1));
+  return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, "0")}`;
+}
+
+function formatMonthLabel(ym: string): string {
+  const [yStr, mStr] = ym.split("-");
+  const y = parseInt(yStr, 10);
+  const m = parseInt(mStr, 10);
+  if (isNaN(y) || isNaN(m)) return ym;
+  const d = new Date(y, m - 1, 1);
+  return d.toLocaleDateString("en-IN", { month: "short", year: "numeric" });
+}
+
+export function AppNav({
+  onOpenQuickAdd,
+  onDataChanged,
+  selectedMonth,
+  onMonthChange,
+  searchQuery,
+  onSearchChange,
+  children,
+}: AppNavProps) {
   const pathname = usePathname();
   const [excelModalOpen, setExcelModalOpen] = React.useState(false);
   const [linkedFile, setLinkedFile] = React.useState<string | null>(null);
-  const [profileName, setProfileName] = React.useState("My Ledger");
 
   React.useEffect(() => {
     localStore.getLinkedExcelFileName().then(setLinkedFile);
-    const profile = localStore.getUserProfile();
-    if (profile?.name) setProfileName(profile.name);
   }, [excelModalOpen]);
 
   return (
-    <div className="min-h-screen flex flex-col md:flex-row pb-20 md:pb-0">
-      {/* Excel Hub Modal */}
+    <div className="min-h-screen flex flex-col pb-20 md:pb-10">
       <ExcelHubModal
         open={excelModalOpen}
         onClose={() => {
@@ -61,183 +89,197 @@ export function AppNav({ user, onOpenQuickAdd, onDataChanged, children }: AppNav
         onDataChanged={onDataChanged}
       />
 
-      {/* Desktop Sidebar */}
-      <aside className="hidden md:flex flex-col justify-between w-64 lg:w-72 shrink-0 border-r border-border/40 p-6 bg-white/40 dark:bg-[#161824]/80 backdrop-blur-xl">
-        <div className="space-y-6">
-          {/* Logo */}
-          <Link href="/dashboard" className="flex items-center gap-2.5 font-bold text-xl tracking-tight">
-            <div className="w-10 h-10 rounded-2xl bg-primary text-primary-foreground flex items-center justify-center font-extrabold text-lg shadow-sm">
-              ₹
-            </div>
-            <div className="flex flex-col">
-              <span className="leading-tight">SpendWise</span>
-              <span className="text-[10px] uppercase tracking-wider text-muted-foreground font-semibold">
-                Excel &bull; Local First
+      {/* Top Editorial Utility Bar */}
+      <header className="sticky top-0 z-30 border-b border-black/[0.06] dark:border-white/[0.08] bg-[#EFECE6]/85 dark:bg-[#09090B]/80 backdrop-blur-xl">
+        <div className="container max-w-6xl py-3.5 flex flex-wrap items-center justify-between gap-3">
+          {/* Left: Vellum Brand Wordmark & Subtle Page Navigation */}
+          <div className="flex items-center gap-5 lg:gap-7">
+            <Link
+              href="/dashboard"
+              className="flex items-baseline gap-2 group focus-visible:outline-none"
+            >
+              <span className="font-serif text-3xl tracking-tight text-foreground leading-none">
+                Vellum
               </span>
-            </div>
-          </Link>
+              <span className="hidden sm:inline-block w-1.5 h-1.5 rounded-full bg-primary mb-1" />
+            </Link>
 
-          {/* Excel Auto-Sync Indicator Button */}
-          <button
-            type="button"
-            onClick={() => setExcelModalOpen(true)}
-            className="w-full p-3 rounded-2xl border border-border/60 bg-background/50 hover:bg-black/5 dark:hover:bg-white/5 transition-all text-left flex items-center justify-between group"
-          >
-            <div className="flex items-center gap-2.5 min-w-0">
-              <div className="w-7 h-7 rounded-xl bg-emerald-500/15 text-emerald-500 flex items-center justify-center shrink-0">
-                <FileSpreadsheet className="w-4 h-4" />
-              </div>
-              <div className="min-w-0">
-                <div className="flex items-center gap-1.5">
-                  <span className="text-xs font-bold text-foreground">Excel Sync</span>
-                  {linkedFile && (
-                    <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
-                  )}
-                </div>
-                <p className="text-[10px] text-muted-foreground truncate">
-                  {linkedFile ? linkedFile : "Click to link or export"}
-                </p>
-              </div>
-            </div>
-            <FolderSync className="w-3.5 h-3.5 text-muted-foreground group-hover:text-primary transition-colors shrink-0" />
-          </button>
+            <nav aria-label="Primary" className="hidden md:flex items-center gap-1 p-1 rounded-2xl vellum-inset-track">
+              {NAV_ITEMS.map(({ href, label }) => {
+                const isActive = pathname === href || pathname.startsWith(`${href}/`);
+                return (
+                  <Link
+                    key={href}
+                    href={href}
+                    className={cn(
+                      "relative px-3.5 py-1.5 rounded-xl text-xs font-medium transition-colors",
+                      isActive
+                        ? "text-primary-foreground font-semibold"
+                        : "text-muted-foreground hover:text-foreground"
+                    )}
+                  >
+                    {isActive && (
+                      <motion.span
+                        layoutId="vellum-nav-pill"
+                        transition={{ type: "spring", stiffness: 380, damping: 32 }}
+                        className="absolute inset-0 rounded-xl vellum-cta"
+                        aria-hidden="true"
+                      />
+                    )}
+                    <span className="relative z-10">{label}</span>
+                  </Link>
+                );
+              })}
+            </nav>
+          </div>
 
-          {/* Quick Add Button */}
-          {onOpenQuickAdd && (
-            <button
-              type="button"
-              onClick={onOpenQuickAdd}
-              className="w-full h-12 rounded-2xl bg-primary text-primary-foreground font-semibold text-sm flex items-center justify-center gap-2 shadow-md dark:shadow-clay-btn transition-all active:scale-95 hover:opacity-95"
-            >
-              <Plus className="w-4 h-4 stroke-[2.5]" />
-              <span>Log Transaction</span>
-            </button>
-          )}
-
-          {/* Navigation links */}
-          <nav className="space-y-1.5">
-            {NAV_ITEMS.map(({ href, label, icon: Icon }) => {
-              const isActive = pathname === href || pathname.startsWith(`${href}/`);
-              return (
-                <Link
-                  key={href}
-                  href={href}
-                  className={cn(
-                    "flex items-center gap-3 px-4 py-3 rounded-2xl text-sm font-semibold transition-all duration-150",
-                    isActive
-                      ? "bg-white text-slate-900 shadow-sm dark:bg-card dark:text-foreground dark:shadow-clay-btn"
-                      : "text-muted-foreground hover:text-foreground hover:bg-black/5 dark:hover:bg-white/5"
-                  )}
+          {/* Right: Month Switcher, Search, Excel Pill, Theme Toggle, + Log Entry */}
+          <div className="flex items-center gap-2.5 flex-wrap">
+            {selectedMonth && onMonthChange && (
+              <div className="inline-flex items-center gap-1 px-1.5 py-1 rounded-2xl vellum-pill">
+                <motion.button
+                  type="button"
+                  whileTap={{ scale: 0.94 }}
+                  onClick={() => onMonthChange(shiftYearMonth(selectedMonth, -1))}
+                  aria-label="Previous month"
+                  className="p-1.5 rounded-xl text-muted-foreground hover:text-foreground hover:bg-black/[0.04] dark:hover:bg-white/[0.06] transition-colors"
                 >
-                  <Icon className="w-4 h-4" />
-                  <span>{label}</span>
-                </Link>
-              );
-            })}
-          </nav>
-        </div>
-
-        {/* User profile & footer controls */}
-        <div className="pt-6 border-t border-border/40 space-y-4">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-semibold text-muted-foreground">Theme</span>
-            <ThemeToggle />
-          </div>
-
-          <div className="flex items-center justify-between pt-2">
-            <div className="flex items-center gap-2.5 min-w-0">
-              <div className="w-8 h-8 rounded-full bg-primary/20 text-primary flex items-center justify-center text-xs font-bold shrink-0">
-                {profileName[0]?.toUpperCase() || "S"}
-              </div>
-              <div className="min-w-0 flex flex-col">
-                <span className="text-xs font-semibold truncate text-foreground">
-                  {profileName}
+                  <ChevronLeft className="w-3.5 h-3.5" />
+                </motion.button>
+                <span className="px-2 text-xs font-medium tabular-mono text-foreground min-w-[76px] text-center">
+                  {formatMonthLabel(selectedMonth)}
                 </span>
-                <span className="text-[10px] text-muted-foreground truncate">
-                  Local-First User
-                </span>
+                <motion.button
+                  type="button"
+                  whileTap={{ scale: 0.94 }}
+                  onClick={() => onMonthChange(shiftYearMonth(selectedMonth, 1))}
+                  aria-label="Next month"
+                  className="p-1.5 rounded-xl text-muted-foreground hover:text-foreground hover:bg-black/[0.04] dark:hover:bg-white/[0.06] transition-colors"
+                >
+                  <ChevronRight className="w-3.5 h-3.5" />
+                </motion.button>
               </div>
-            </div>
+            )}
 
-            <button
+            {onSearchChange !== undefined && (
+              <div className="relative hidden sm:block w-44 lg:w-56">
+                <Search className="w-3.5 h-3.5 text-muted-foreground absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <input
+                  type="search"
+                  value={searchQuery || ""}
+                  onChange={(e) => onSearchChange(e.target.value)}
+                  placeholder="Search entries..."
+                  aria-label="Search ledger entries"
+                  className="w-full h-9 pl-8 pr-3 rounded-2xl text-xs vellum-pill text-foreground placeholder:text-muted-foreground/75 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                />
+              </div>
+            )}
+
+            <motion.button
               type="button"
-              onClick={() => localStore.exportToExcel()}
-              title="Download Excel File (.xlsx)"
-              className="p-2 rounded-xl text-muted-foreground hover:text-emerald-500 hover:bg-emerald-500/10 transition-colors"
+              whileTap={{ scale: 0.975 }}
+              onClick={() => setExcelModalOpen(true)}
+              title={linkedFile ? `Excel linked: ${linkedFile}` : "Excel Integration Hub"}
+              aria-label="Excel sync hub"
+              className="hidden sm:inline-flex items-center gap-1.5 h-9 px-3 rounded-2xl vellum-pill text-xs font-medium text-foreground hover:opacity-90 transition-opacity"
             >
-              <Download className="w-4 h-4" />
-            </button>
+              <FileSpreadsheet className="w-3.5 h-3.5 text-status-safe" />
+              <span className="hidden lg:inline">
+                {linkedFile ? "Synced" : "Excel"}
+              </span>
+              {linkedFile && (
+                <span className="w-1.5 h-1.5 rounded-full bg-status-safe" />
+              )}
+            </motion.button>
+
+            <ThemeToggle />
+
+            {onOpenQuickAdd && (
+              <Button
+                type="button"
+                size="sm"
+                onClick={onOpenQuickAdd}
+                className="h-9 rounded-2xl px-4 text-xs font-semibold gap-1.5"
+              >
+                <Plus className="w-3.5 h-3.5 stroke-[2.25]" />
+                <span>Log Entry</span>
+              </Button>
+            )}
           </div>
         </div>
-      </aside>
+      </header>
 
-      {/* Main Content Area */}
-      <main className="flex-1 min-w-0 overflow-y-auto">
-        {children}
-      </main>
+      {/* Main Content */}
+      <main className="flex-1 min-w-0">{children}</main>
 
       {/* Mobile Bottom Tab Bar */}
       <nav
         aria-label="Mobile navigation"
-        className="md:hidden fixed bottom-0 left-0 right-0 z-40 h-16 border-t border-border/40 bg-white/80 dark:bg-[#161824]/90 backdrop-blur-2xl flex items-center justify-around px-2 shadow-lg"
+        className="md:hidden fixed bottom-0 left-0 right-0 z-40 h-16 border-t border-black/[0.08] dark:border-white/[0.08] bg-[#F9F7F3]/95 dark:bg-[#09090B]/90 backdrop-blur-2xl flex items-center justify-around px-2"
       >
         <Link
           href="/dashboard"
           className={cn(
-            "flex flex-col items-center justify-center py-1 px-3 text-[10px] font-semibold transition-colors",
+            "flex flex-col items-center justify-center py-1 px-3 text-[10px] font-medium transition-colors",
             pathname === "/dashboard"
-              ? "text-primary"
-              : "text-muted-foreground hover:text-foreground"
+              ? "text-foreground dark:text-primary font-semibold"
+              : "text-muted-foreground"
           )}
         >
-          <LayoutDashboard className="w-5 h-5 mb-0.5" />
-          <span>Home</span>
+          <LayoutDashboard className="w-4 h-4 mb-0.5" />
+          <span>Ledger</span>
         </Link>
 
         <Link
           href="/transactions"
           className={cn(
-            "flex flex-col items-center justify-center py-1 px-3 text-[10px] font-semibold transition-colors",
+            "flex flex-col items-center justify-center py-1 px-3 text-[10px] font-medium transition-colors",
             pathname === "/transactions"
-              ? "text-primary"
-              : "text-muted-foreground hover:text-foreground"
+              ? "text-foreground dark:text-primary font-semibold"
+              : "text-muted-foreground"
           )}
         >
-          <Receipt className="w-5 h-5 mb-0.5" />
-          <span>Activity</span>
+          <Receipt className="w-4 h-4 mb-0.5" />
+          <span>Passbook</span>
         </Link>
 
         {onOpenQuickAdd && (
-          <button
+          <motion.button
             type="button"
+            whileTap={{ scale: 0.95 }}
             onClick={onOpenQuickAdd}
-            className="-mt-5 w-12 h-12 rounded-full bg-primary text-primary-foreground flex items-center justify-center shadow-lg dark:shadow-clay-btn active:scale-95 transition-transform"
+            aria-label="Log entry"
+            className="-mt-5 w-12 h-12 rounded-full vellum-cta flex items-center justify-center"
           >
-            <Plus className="w-6 h-6 stroke-[2.5]" />
-          </button>
+            <Plus className="w-5 h-5 stroke-[2.5]" />
+          </motion.button>
         )}
 
         <Link
           href="/reports"
           className={cn(
-            "flex flex-col items-center justify-center py-1 px-3 text-[10px] font-semibold transition-colors",
+            "flex flex-col items-center justify-center py-1 px-3 text-[10px] font-medium transition-colors",
             pathname === "/reports"
-              ? "text-primary"
-              : "text-muted-foreground hover:text-foreground"
+              ? "text-foreground dark:text-primary font-semibold"
+              : "text-muted-foreground"
           )}
         >
-          <PieChart className="w-5 h-5 mb-0.5" />
+          <PieChart className="w-4 h-4 mb-0.5" />
           <span>Reports</span>
         </Link>
 
-        <button
-          type="button"
-          onClick={() => setExcelModalOpen(true)}
-          className="flex flex-col items-center justify-center py-1 px-3 text-[10px] font-semibold text-emerald-500 hover:text-emerald-600 transition-colors"
+        <Link
+          href="/settings"
+          className={cn(
+            "flex flex-col items-center justify-center py-1 px-3 text-[10px] font-medium transition-colors",
+            pathname === "/settings"
+              ? "text-foreground dark:text-primary font-semibold"
+              : "text-muted-foreground"
+          )}
         >
-          <FileSpreadsheet className="w-5 h-5 mb-0.5" />
-          <span>Excel</span>
-        </button>
+          <Settings className="w-4 h-4 mb-0.5" />
+          <span>Settings</span>
+        </Link>
       </nav>
     </div>
   );

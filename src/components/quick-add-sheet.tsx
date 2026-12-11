@@ -1,7 +1,8 @@
 "use client";
 
 import * as React from "react";
-import { Plus, Camera, ImageUp, Sparkles, Check, AlertCircle } from "lucide-react";
+import { motion } from "framer-motion";
+import { Plus, Camera, ImageUp, Check, AlertCircle } from "lucide-react";
 import { Sheet } from "@/components/ui/sheet";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -21,10 +22,24 @@ export interface PreFillData {
   source?: "manual" | "scan" | "upi_screenshot";
 }
 
+export interface EditableTransaction {
+  id: string;
+  accountId: string;
+  categoryId?: string | null;
+  date: string;
+  type: TransactionType;
+  amount: string;
+  person?: string | null;
+  note?: string | null;
+  source?: string;
+}
+
 interface QuickAddSheetProps {
   accounts: Array<{ id: string; name: string; type: string }>;
   categories: Array<{ id: string; name: string; icon: string; color: string }>;
   onTransactionCreated?: (transaction: any) => void;
+  onTransactionUpdated?: (transaction: any) => void;
+  editingTransaction?: EditableTransaction | null;
   open?: boolean;
   initialOpen?: boolean;
   onOpenChange?: (open: boolean) => void;
@@ -35,20 +50,21 @@ interface QuickAddSheetProps {
 const TRANSACTION_TYPES: Array<{
   key: TransactionType;
   label: string;
-  badgeClass: string;
 }> = [
-  { key: "expense", label: "Expense", badgeClass: "hover:border-semantic-expense" },
-  { key: "income", label: "Income", badgeClass: "hover:border-semantic-income" },
-  { key: "lent", label: "Lent", badgeClass: "hover:border-semantic-lent" },
-  { key: "borrowed", label: "Borrowed", badgeClass: "hover:border-semantic-borrowed" },
-  { key: "repayment_received", label: "Repaid to Me", badgeClass: "hover:border-semantic-income" },
-  { key: "repayment_made", label: "Repaid by Me", badgeClass: "hover:border-semantic-expense" },
+  { key: "expense", label: "Expense" },
+  { key: "income", label: "Income" },
+  { key: "lent", label: "Lent" },
+  { key: "borrowed", label: "Borrowed" },
+  { key: "repayment_received", label: "Repaid In" },
+  { key: "repayment_made", label: "Repaid Out" },
 ];
 
 export function QuickAddSheet({
   accounts = [],
   categories = [],
   onTransactionCreated,
+  onTransactionUpdated,
+  editingTransaction = null,
   open: controlledOpen,
   initialOpen = false,
   onOpenChange,
@@ -71,14 +87,17 @@ export function QuickAddSheet({
   );
   const [person, setPerson] = React.useState("");
   const [note, setNote] = React.useState("");
-  const [source, setSource] = React.useState<"manual" | "scan" | "upi_screenshot">("manual");
+  const [source, setSource] = React.useState<
+    "manual" | "scan" | "upi_screenshot"
+  >("manual");
 
   const [isSubmitting, setIsSubmitting] = React.useState(false);
   const [errorMsg, setErrorMsg] = React.useState<string | null>(null);
 
-  // Scanner modal states
   const [scannerOpen, setScannerOpen] = React.useState(false);
-  const [scannerMode, setScannerMode] = React.useState<"camera" | "upload">("camera");
+  const [scannerMode, setScannerMode] = React.useState<"camera" | "upload">(
+    "camera"
+  );
 
   // Set default account and category when available
   React.useEffect(() => {
@@ -89,14 +108,31 @@ export function QuickAddSheet({
 
   React.useEffect(() => {
     if (categories.length > 0 && !categoryId) {
-      const foodCat = categories.find((c) => c.name.toLowerCase() === "food");
+      const foodCat = categories.find((c) =>
+        c.name.toLowerCase().includes("food")
+      );
       setCategoryId(foodCat ? foodCat.id : categories[0].id);
     }
   }, [categories, categoryId]);
 
-  // Apply prefill if supplied (e.g. from receipt scan)
+  // Populate fields when editing an existing transaction
   React.useEffect(() => {
-    if (prefill) {
+    if (editingTransaction) {
+      setType(editingTransaction.type);
+      setAmount(editingTransaction.amount);
+      setAccountId(editingTransaction.accountId);
+      setCategoryId(editingTransaction.categoryId || "");
+      setDate(new Date(editingTransaction.date).toISOString().split("T")[0]);
+      setPerson(editingTransaction.person || "");
+      setNote(editingTransaction.note || "");
+      setSource((editingTransaction.source as any) || "manual");
+      setErrorMsg(null);
+    }
+  }, [editingTransaction]);
+
+  // Apply prefill if supplied
+  React.useEffect(() => {
+    if (prefill && !editingTransaction) {
       if (prefill.amount) setAmount(prefill.amount);
       if (prefill.type) setType(prefill.type);
       if (prefill.categoryId) setCategoryId(prefill.categoryId);
@@ -106,7 +142,7 @@ export function QuickAddSheet({
       if (prefill.note) setNote(prefill.note);
       if (prefill.source) setSource(prefill.source);
     }
-  }, [prefill]);
+  }, [prefill, editingTransaction]);
 
   const isPeopleTx = [
     "lent",
@@ -121,6 +157,7 @@ export function QuickAddSheet({
     setPerson("");
     setErrorMsg(null);
     setSource("manual");
+    setType("expense");
     setDate(new Date().toISOString().split("T")[0]);
   };
 
@@ -162,92 +199,107 @@ export function QuickAddSheet({
 
     try {
       setIsSubmitting(true);
-
-      // Save immediately to local store & auto-append to Excel workbook
       const { localStore } = await import("@/lib/local-store");
-      const createdTx = localStore.addTransaction(payload);
 
-      onTransactionCreated?.(createdTx);
+      if (editingTransaction) {
+        const updated = localStore.updateTransaction(
+          editingTransaction.id,
+          payload
+        );
+        if (updated) {
+          onTransactionUpdated?.(updated);
+        }
+      } else {
+        const createdTx = localStore.addTransaction(payload);
+        onTransactionCreated?.(createdTx);
+      }
+
       resetForm();
       setOpen(false);
     } catch (err: any) {
-      setErrorMsg(err.message || "Failed to save transaction");
+      setErrorMsg(err.message || "Failed to save entry");
     } finally {
       setIsSubmitting(false);
     }
   };
 
+  const isEditing = Boolean(editingTransaction);
+
   return (
     <>
-      {/* Floating Action Button (FAB) */}
       {!onOpenChange && (
-        <button
+        <motion.button
           type="button"
+          whileTap={{ scale: 0.95 }}
           onClick={() => setOpen(true)}
-          aria-label="Add transaction"
-          className={cn(
-            "fixed right-6 bottom-20 sm:bottom-8 z-40 w-14 h-14 rounded-full flex items-center justify-center transition-all duration-200 active:scale-95",
-            "bg-primary text-primary-foreground shadow-xl dark:shadow-clay-card hover:scale-105"
-          )}
+          aria-label="Log entry"
+          className="fixed right-6 bottom-20 sm:bottom-8 z-40 w-14 h-14 rounded-full vellum-cta flex items-center justify-center shadow-xl"
         >
-          <Plus className="w-6 h-6 stroke-[2.5]" />
-        </button>
+          <Plus className="w-6 h-6 stroke-[2.25]" />
+        </motion.button>
       )}
 
-      {/* Quick Add Sheet */}
       <Sheet
         open={open}
         onOpenChange={setOpen}
-        title="Log Transaction"
-        description="Quickly record an expense, income, or money lent / borrowed."
+        position="right"
+        title={isEditing ? "Edit Ledger Entry" : "Log Ledger Entry"}
+        description={
+          isEditing
+            ? "Update amount, category, account, or notes."
+            : "Record an expense, income, or personal split."
+        }
       >
-        {/* Quick action buttons: Scan receipt or upload screenshot */}
-        <div className="grid grid-cols-2 gap-3 mb-4">
-          <button
-            type="button"
-            onClick={() => {
-              if (onOpenScanner) onOpenScanner("camera");
-              else {
-                setScannerMode("camera");
-                setScannerOpen(true);
-              }
-            }}
-            className="flex items-center justify-center gap-2 p-3 rounded-2xl border border-border/60 bg-white/40 dark:bg-card/50 text-xs font-semibold hover:bg-black/5 dark:hover:bg-white/5 transition-all"
-          >
-            <Camera className="w-4 h-4 text-primary" />
-            <span>Scan Bill / Camera</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              if (onOpenScanner) onOpenScanner("upload");
-              else {
-                setScannerMode("upload");
-                setScannerOpen(true);
-              }
-            }}
-            className="flex items-center justify-center gap-2 p-3 rounded-2xl border border-border/60 bg-white/40 dark:bg-card/50 text-xs font-semibold hover:bg-black/5 dark:hover:bg-white/5 transition-all"
-          >
-            <ImageUp className="w-4 h-4 text-emerald-500" />
-            <span>Upload UPI Screenshot</span>
-          </button>
-        </div>
+        {!isEditing && (
+          <div className="grid grid-cols-2 gap-2.5 mb-5">
+            <motion.button
+              type="button"
+              whileTap={{ scale: 0.975 }}
+              onClick={() => {
+                if (onOpenScanner) onOpenScanner("camera");
+                else {
+                  setScannerMode("camera");
+                  setScannerOpen(true);
+                }
+              }}
+              className="flex items-center justify-center gap-2 p-2.5 rounded-2xl vellum-pill text-xs font-medium text-foreground"
+            >
+              <Camera className="w-3.5 h-3.5 text-muted-foreground" />
+              <span>Scan Receipt</span>
+            </motion.button>
+            <motion.button
+              type="button"
+              whileTap={{ scale: 0.975 }}
+              onClick={() => {
+                if (onOpenScanner) onOpenScanner("upload");
+                else {
+                  setScannerMode("upload");
+                  setScannerOpen(true);
+                }
+              }}
+              className="flex items-center justify-center gap-2 p-2.5 rounded-2xl vellum-pill text-xs font-medium text-foreground"
+            >
+              <ImageUp className="w-3.5 h-3.5 text-status-safe" />
+              <span>UPI Screenshot</span>
+            </motion.button>
+          </div>
+        )}
 
         <form onSubmit={handleSubmit} className="space-y-4">
           {errorMsg && (
-            <div className="flex items-center gap-2 p-3 rounded-2xl bg-destructive/15 text-destructive text-xs font-medium">
+            <div className="flex items-center gap-2 p-3 rounded-2xl bg-status-overspend/10 border border-status-overspend/25 text-status-overspend text-xs font-medium">
               <AlertCircle className="w-4 h-4 shrink-0" />
               <span>{errorMsg}</span>
             </div>
           )}
 
-          {/* Large Autofocused Amount Input */}
+          {/* Amount Input */}
           <div className="space-y-1.5">
-            <label className="text-xs font-semibold uppercase text-muted-foreground">
+            <label className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
               Amount (INR ₹)
             </label>
             <div className="relative flex items-center">
-              <span className="absolute left-4 text-2xl font-bold text-muted-foreground select-none">
+              <span className="absolute left-4 text-xl font-medium tabular-mono text-muted-foreground select-none">
                 ₹
               </span>
               <input
@@ -257,21 +309,17 @@ export function QuickAddSheet({
                 placeholder="0.00"
                 value={amount}
                 onChange={(e) => setAmount(e.target.value)}
-                className={cn(
-                  "flex h-16 w-full rounded-2xl pl-10 pr-4 text-3xl font-extrabold transition-all duration-150 focus-visible:outline-none",
-                  "bg-white/70 border border-slate-200/80 shadow-[inset_1px_1px_3px_rgba(0,0,0,0.06)] focus-visible:ring-2 focus-visible:ring-primary text-slate-900",
-                  "dark:bg-[#151722] dark:border-black/30 dark:shadow-clay-input dark:text-foreground dark:focus-visible:ring-primary/80"
-                )}
+                className="flex h-14 w-full rounded-2xl pl-9 pr-4 text-2xl font-semibold tabular-mono vellum-pill text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               />
             </div>
           </div>
 
-          {/* Type Segmented Control */}
+          {/* Type Segmented Control with Framer Motion layoutId */}
           <div className="space-y-1.5">
-            <label className="text-xs font-semibold uppercase text-muted-foreground">
-              Transaction Type
+            <label className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+              Entry Type
             </label>
-            <div className="grid grid-cols-3 sm:grid-cols-6 gap-1.5 p-1 rounded-2xl bg-black/5 dark:bg-[#141620] border border-border/50">
+            <div className="grid grid-cols-3 gap-1.5 p-1 rounded-2xl vellum-inset-track">
               {TRANSACTION_TYPES.map((t) => {
                 const isSelected = type === t.key;
                 return (
@@ -280,58 +328,71 @@ export function QuickAddSheet({
                     type="button"
                     onClick={() => setType(t.key)}
                     className={cn(
-                      "py-2 px-1 text-center rounded-xl text-xs font-semibold transition-all duration-150",
+                      "relative py-2 px-1 text-center rounded-xl text-[11px] font-medium transition-colors",
                       isSelected
-                        ? "bg-white text-slate-900 shadow-sm dark:bg-card dark:text-foreground dark:shadow-clay-btn scale-[1.02]"
+                        ? "text-primary-foreground font-semibold"
                         : "text-muted-foreground hover:text-foreground"
                     )}
                   >
-                    {t.label}
+                    {isSelected && (
+                      <motion.span
+                        layoutId="vellum-drawer-type-pill"
+                        transition={{
+                          type: "spring",
+                          stiffness: 380,
+                          damping: 32,
+                        }}
+                        className="absolute inset-0 rounded-xl vellum-cta"
+                        aria-hidden="true"
+                      />
+                    )}
+                    <span className="relative z-10">{t.label}</span>
                   </button>
                 );
               })}
             </div>
           </div>
 
-          {/* Category Chips (Only for Expense & Income) */}
+          {/* Category Chips */}
           {!isPeopleTx && categories.length > 0 && (
             <div className="space-y-1.5">
-              <label className="text-xs font-semibold uppercase text-muted-foreground">
+              <label className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
                 Category
               </label>
-              <div className="flex flex-wrap gap-2 max-h-32 overflow-y-auto p-1">
+              <div className="flex flex-wrap gap-1.5 max-h-36 overflow-y-auto p-0.5">
                 {categories.map((cat) => {
                   const isSelected = categoryId === cat.id;
                   return (
-                    <button
+                    <motion.button
                       key={cat.id}
                       type="button"
+                      whileTap={{ scale: 0.96 }}
                       onClick={() => setCategoryId(cat.id)}
                       className={cn(
-                        "inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold transition-all duration-150 active:scale-95",
+                        "inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium transition-colors",
                         isSelected
-                          ? "bg-primary text-primary-foreground shadow-sm dark:shadow-clay-btn"
-                          : "bg-white/60 dark:bg-card border border-border/50 text-foreground hover:bg-black/5 dark:hover:bg-white/5"
+                          ? "vellum-cta"
+                          : "vellum-pill text-foreground hover:opacity-90"
                       )}
                     >
                       <span
-                        className="w-2.5 h-2.5 rounded-full"
+                        className="w-2 h-2 rounded-full"
                         style={{ backgroundColor: cat.color }}
                       />
                       <span>{cat.name}</span>
                       {isSelected && <Check className="w-3 h-3 ml-0.5" />}
-                    </button>
+                    </motion.button>
                   );
                 })}
               </div>
             </div>
           )}
 
-          {/* Person Input (Only for Lent, Borrowed, Repayments) */}
+          {/* Person Input */}
           {isPeopleTx && (
             <div className="space-y-1.5">
-              <label className="text-xs font-semibold uppercase text-muted-foreground">
-                Person Name *
+              <label className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+                Person *
               </label>
               <Input
                 placeholder="e.g. Rahul, Priya, Landlord"
@@ -342,10 +403,10 @@ export function QuickAddSheet({
             </div>
           )}
 
-          {/* Account and Date Row */}
+          {/* Account and Date */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div className="space-y-1.5">
-              <label className="text-xs font-semibold uppercase text-muted-foreground">
+              <label className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
                 Account
               </label>
               <Select
@@ -354,20 +415,21 @@ export function QuickAddSheet({
               >
                 {accounts.map((acc) => (
                   <option key={acc.id} value={acc.id}>
-                    {acc.name} ({acc.type.toUpperCase()})
+                    {acc.name}
                   </option>
                 ))}
               </Select>
             </div>
 
             <div className="space-y-1.5">
-              <label className="text-xs font-semibold uppercase text-muted-foreground">
+              <label className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
                 Date
               </label>
               <Input
                 type="date"
                 value={date}
                 onChange={(e) => setDate(e.target.value)}
+                className="tabular-mono"
                 required
               />
             </div>
@@ -375,39 +437,34 @@ export function QuickAddSheet({
 
           {/* Note Input */}
           <div className="space-y-1.5">
-            <label className="text-xs font-semibold uppercase text-muted-foreground">
-              Note (Optional)
+            <label className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+              Note
             </label>
             <Input
-              placeholder="e.g. Team lunch, Grocery at Blinkit"
+              placeholder="e.g. Coffee, Grocery, Rent"
               value={note}
               onChange={(e) => setNote(e.target.value)}
             />
           </div>
 
-          {/* Action buttons */}
-          <div className="flex items-center justify-end gap-3 pt-3">
+          <div className="flex items-center justify-end gap-2.5 pt-3 border-t border-black/10 dark:border-white/10">
             <Button
               type="button"
               variant="outline"
               onClick={() => {
-                resetForm();
+                if (!isEditing) resetForm();
                 setOpen(false);
               }}
             >
               Cancel
             </Button>
-            <Button
-              type="submit"
-              disabled={isSubmitting}
-              className="min-w-28 shadow-lg"
-            >
+            <Button type="submit" disabled={isSubmitting} className="min-w-28">
               {isSubmitting ? (
-                <div className="w-4 h-4 border-2 border-primary-foreground/30 border-t-primary-foreground rounded-full animate-spin mr-2" />
+                <div className="w-4 h-4 border-2 border-current/30 border-t-current rounded-full animate-spin mr-2" />
               ) : (
                 <Check className="w-4 h-4 mr-1.5" />
               )}
-              <span>Save</span>
+              <span>{isEditing ? "Update Entry" : "Save Entry"}</span>
             </Button>
           </div>
         </form>

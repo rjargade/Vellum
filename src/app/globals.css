@@ -4,85 +4,75 @@
 
 @layer base {
   :root {
-    /* LIGHT MODE: GLASSMORPHISM */
-    --background: 220 33% 98%;
-    --foreground: 222 47% 11%;
+    /* LIGHT MODE: EDITORIAL CLAYMORPHISM */
+    --background: 40 24% 92%; /* #EFECE6 */
+    --foreground: 60 3% 8%; /* #141413 */
 
-    --card: 0 0% 100% / 0.55;
-    --card-foreground: 222 47% 11%;
+    --card: 40 33% 96%; /* #F9F7F3 */
+    --card-foreground: 60 3% 8%;
 
-    --popover: 0 0% 100% / 0.85;
-    --popover-foreground: 222 47% 11%;
+    --popover: 40 33% 96%;
+    --popover-foreground: 60 3% 8%;
 
-    --primary: 243 75% 59%;
-    --primary-foreground: 210 40% 98%;
+    --primary: 40 6% 11%; /* #1C1B19 */
+    --primary-foreground: 40 33% 96%; /* #F9F7F3 */
 
-    --secondary: 210 40% 96.1%;
-    --secondary-foreground: 222 47% 11.2%;
+    --secondary: 43 26% 95%; /* #F6F4EF */
+    --secondary-foreground: 60 3% 8%;
 
-    --muted: 210 40% 96.1%;
-    --muted-foreground: 215.4 16.3% 46.9%;
+    --muted: 39 21% 89%; /* #E8E4DC */
+    --muted-foreground: 50 3% 41%; /* #6B6A64 */
 
-    --accent: 210 40% 96.1%;
-    --accent-foreground: 222 47% 11.2%;
+    --accent: 43 26% 95%;
+    --accent-foreground: 60 3% 8%;
 
-    --destructive: 0 84.2% 60.2%;
-    --destructive-foreground: 210 40% 98%;
+    --destructive: 0 72% 51%; /* #DC2626 */
+    --destructive-foreground: 40 33% 96%;
 
-    --border: 214.3 31.8% 91.4% / 0.6;
-    --input: 214.3 31.8% 91.4%;
-    --ring: 243 75% 59%;
+    --border: 0 0% 100% / 0.75;
+    --input: 43 26% 95%;
+    --ring: 40 6% 11%;
 
-    /* Semantic tokens - Light */
-    --semantic-expense: 347 77% 50%;
-    --semantic-expense-fg: 0 0% 100%;
-    --semantic-income: 160 84% 39%;
-    --semantic-income-fg: 0 0% 100%;
-    --semantic-lent: 38 92% 50%;
-    --semantic-lent-fg: 0 0% 100%;
-    --semantic-borrowed: 262 83% 58%;
-    --semantic-borrowed-fg: 0 0% 100%;
+    /* Semantic Status - Light */
+    --status-safe: 142 72% 29%; /* #15803D */
+    --status-warning: 21 90% 40%; /* #C2410C */
+    --status-overspend: 0 72% 51%; /* #DC2626 */
   }
 
   .dark {
-    /* DARK MODE: CLAYMORPHISM - deep muted navy/charcoal base (~#1B1D2A), never pure black */
-    --background: 233 22% 13.5%;
-    --foreground: 220 20% 94%;
+    /* DARK MODE: BLACK, SMOKED GREY & BURNT ORANGE GLASSMORPHISM */
+    --background: 240 10% 4%; /* #09090B */
+    --foreground: 240 5% 96%; /* #F4F4F5 */
 
-    --card: 233 21% 17%;
-    --card-foreground: 220 20% 96%;
+    --card: 240 7% 12%; /* rgba(28, 28, 32, 0.56) handled via utility */
+    --card-foreground: 240 5% 96%;
 
-    --popover: 233 22% 16%;
-    --popover-foreground: 220 20% 96%;
+    --popover: 240 7% 11%;
+    --popover-foreground: 240 5% 96%;
 
-    --primary: 242 100% 86%; /* Pastel lavender */
-    --primary-foreground: 233 25% 15%;
+    --primary: 25 95% 53%; /* #F97316 */
+    --primary-foreground: 240 10% 4%; /* #09090B */
 
-    --secondary: 233 18% 22%;
-    --secondary-foreground: 220 20% 92%;
+    --secondary: 240 6% 14%;
+    --secondary-foreground: 240 5% 96%;
 
-    --muted: 233 18% 20%;
-    --muted-foreground: 220 15% 65%;
+    --muted: 240 6% 15%;
+    --muted-foreground: 218 11% 65%; /* #9CA3AF */
 
-    --accent: 233 20% 24%;
-    --accent-foreground: 220 20% 95%;
+    --accent: 240 6% 16%;
+    --accent-foreground: 240 5% 96%;
 
-    --destructive: 0 90% 70%; /* Pastel coral */
-    --destructive-foreground: 233 25% 15%;
+    --destructive: 0 84% 60%; /* #EF4444 */
+    --destructive-foreground: 240 10% 4%;
 
-    --border: 233 18% 23%;
-    --input: 233 20% 15%;
-    --ring: 242 100% 86%;
+    --border: 0 0% 100% / 0.09;
+    --input: 240 7% 12%;
+    --ring: 25 95% 53%;
 
-    /* Semantic tokens - Dark (Pastel clay tones) */
-    --semantic-expense: 0 100% 74%; /* Pastel coral */
-    --semantic-expense-fg: 233 25% 15%;
-    --semantic-income: 135 68% 69%; /* Pastel mint */
-    --semantic-income-fg: 233 25% 15%;
-    --semantic-lent: 16 100% 76%; /* Pastel peach */
-    --semantic-lent-fg: 233 25% 15%;
-    --semantic-borrowed: 188 56% 71%; /* Pastel sky */
-    --semantic-borrowed-fg: 233 25% 15%;
+    /* Semantic Status - Dark */
+    --status-safe: 142 71% 45%; /* #22C55E */
+    --status-warning: 27 96% 61%; /* #FB923C */
+    --status-overspend: 0 84% 60%; /* #EF4444 */
   }
 }
 
@@ -96,18 +86,118 @@
   }
 }
 
-/* Glassmorphism ambient blobs for Light theme */
-.light-backdrop-blobs {
+/* Dark Mode Ambient Radial Glows (hidden in light mode) */
+.vellum-dark-ambient {
+  display: none;
   position: fixed;
   inset: 0;
   pointer-events: none;
   z-index: 0;
   overflow: hidden;
-  opacity: 0.65;
 }
 
-.dark .light-backdrop-blobs {
-  display: none;
+.dark .vellum-dark-ambient {
+  display: block;
+}
+
+.vellum-glow-orange {
+  position: absolute;
+  top: -140px;
+  left: 12%;
+  width: 620px;
+  height: 460px;
+  border-radius: 9999px;
+  background: radial-gradient(circle, rgba(249, 115, 22, 0.14) 0%, rgba(249, 115, 22, 0) 70%);
+  filter: blur(48px);
+}
+
+.vellum-glow-zinc {
+  position: absolute;
+  bottom: -120px;
+  right: 8%;
+  width: 660px;
+  height: 520px;
+  border-radius: 9999px;
+  background: radial-gradient(circle, rgba(82, 82, 91, 0.18) 0%, rgba(82, 82, 91, 0) 72%);
+  filter: blur(56px);
+}
+
+/* Editorial Claymorphism & Dark Glassmorphism Surface Primitives */
+@layer components {
+  .vellum-surface {
+    background-color: #F9F7F3;
+    border: 1px solid rgba(255, 255, 255, 0.75);
+    box-shadow:
+      10px 12px 26px rgba(20, 20, 19, 0.07),
+      -5px -5px 16px rgba(255, 255, 255, 0.92),
+      inset 2px 2px 6px rgba(255, 255, 255, 0.95),
+      inset -2px -3px 8px rgba(20, 20, 19, 0.05);
+  }
+
+  .dark .vellum-surface {
+    background-color: rgba(28, 28, 32, 0.56);
+    backdrop-filter: blur(16px);
+    -webkit-backdrop-filter: blur(16px);
+    border: 1px solid rgba(255, 255, 255, 0.09);
+    box-shadow:
+      0 18px 42px rgba(0, 0, 0, 0.45),
+      inset 0 1px 0 rgba(255, 255, 255, 0.06);
+  }
+
+  .vellum-pill {
+    background-color: #F6F4EF;
+    border: 1px solid rgba(255, 255, 255, 0.8);
+    box-shadow:
+      4px 5px 12px rgba(20, 20, 19, 0.06),
+      -3px -3px 10px rgba(255, 255, 255, 0.9),
+      inset 1px 1px 3px rgba(255, 255, 255, 0.95),
+      inset -1px -1px 4px rgba(20, 20, 19, 0.04);
+  }
+
+  .dark .vellum-pill {
+    background-color: rgba(28, 28, 32, 0.56);
+    backdrop-filter: blur(16px);
+    -webkit-backdrop-filter: blur(16px);
+    border: 1px solid rgba(255, 255, 255, 0.09);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06);
+  }
+
+  .vellum-inset-track {
+    background-color: #E8E4DC;
+    box-shadow:
+      inset 2px 2px 5px rgba(20, 20, 19, 0.09),
+      inset -2px -2px 5px rgba(255, 255, 255, 0.85);
+  }
+
+  .dark .vellum-inset-track {
+    background-color: rgba(15, 15, 18, 0.78);
+    border: 1px solid rgba(255, 255, 255, 0.05);
+    box-shadow: inset 0 2px 6px rgba(0, 0, 0, 0.55);
+  }
+
+  .vellum-cta {
+    background-color: #1C1B19;
+    color: #F9F7F3;
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    box-shadow:
+      5px 7px 16px rgba(20, 20, 19, 0.18),
+      -2px -2px 8px rgba(255, 255, 255, 0.65),
+      inset 1px 1px 2px rgba(255, 255, 255, 0.16);
+  }
+
+  .dark .vellum-cta {
+    background-color: #F97316;
+    color: #09090B;
+    border: 1px solid rgba(255, 255, 255, 0.18);
+    box-shadow:
+      0 8px 20px rgba(249, 115, 22, 0.22),
+      inset 0 1px 0 rgba(255, 255, 255, 0.35);
+  }
+
+  .tabular-mono {
+    font-family: var(--font-mono), ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-variant-numeric: tabular-nums;
+  }
 }
 
 /* Focus ring styles */

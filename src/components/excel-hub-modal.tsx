@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import { motion } from "framer-motion";
 import {
   FileSpreadsheet,
   Download,
@@ -9,7 +10,6 @@ import {
   FolderSync,
   AlertCircle,
   X,
-  Sparkles,
   Link2,
   Unlink,
 } from "lucide-react";
@@ -23,11 +23,20 @@ interface ExcelHubModalProps {
   onDataChanged?: () => void;
 }
 
-export function ExcelHubModal({ open, onClose, onDataChanged }: ExcelHubModalProps) {
-  const [linkedFileName, setLinkedFileName] = React.useState<string | null>(null);
+export function ExcelHubModal({
+  open,
+  onClose,
+  onDataChanged,
+}: ExcelHubModalProps) {
+  const [linkedFileName, setLinkedFileName] = React.useState<string | null>(
+    null
+  );
   const [isLinking, setIsLinking] = React.useState(false);
   const [isImporting, setIsImporting] = React.useState(false);
-  const [message, setMessage] = React.useState<{ text: string; type: "success" | "error" } | null>(null);
+  const [message, setMessage] = React.useState<{
+    text: string;
+    type: "success" | "error";
+  } | null>(null);
   const fileInputRef = React.useRef<HTMLInputElement>(null);
 
   React.useEffect(() => {
@@ -48,7 +57,7 @@ export function ExcelHubModal({ open, onClose, onDataChanged }: ExcelHubModalPro
         setLinkedFileName(fileName);
         setMessage({
           type: "success",
-          text: `Linked "${fileName}" successfully! Any transaction you log will now auto-append directly to this file.`,
+          text: `Linked "${fileName}". Every entry now auto-appends directly to this workbook.`,
         });
         onDataChanged?.();
       }
@@ -67,7 +76,7 @@ export function ExcelHubModal({ open, onClose, onDataChanged }: ExcelHubModalPro
     setLinkedFileName(null);
     setMessage({
       type: "success",
-      text: "Local Excel file unlinked. You can still export or link another file anytime.",
+      text: "Local Excel file unlinked. You can export or link another file anytime.",
     });
   };
 
@@ -75,7 +84,7 @@ export function ExcelHubModal({ open, onClose, onDataChanged }: ExcelHubModalPro
     localStore.exportToExcel();
     setMessage({
       type: "success",
-      text: "Excel workbook downloaded with Summary, Transactions, People Ledger, and Accounts!",
+      text: "Excel workbook downloaded with Summary, Transactions, People Ledger, and Accounts.",
     });
   };
 
@@ -90,13 +99,15 @@ export function ExcelHubModal({ open, onClose, onDataChanged }: ExcelHubModalPro
       const res = await localStore.importFromExcel(buffer);
       setMessage({
         type: "success",
-        text: `Successfully imported ${res.importedCount} transactions from ${file.name}!`,
+        text: `Imported ${res.importedCount} transactions from ${file.name}.`,
       });
       onDataChanged?.();
     } catch (err: any) {
       setMessage({
         type: "error",
-        text: err.message || "Could not read this Excel file. Ensure it contains a 'Transactions' sheet.",
+        text:
+          err.message ||
+          "Could not read this Excel file. Ensure it contains a 'Transactions' sheet.",
       });
     } finally {
       setIsImporting(false);
@@ -105,27 +116,42 @@ export function ExcelHubModal({ open, onClose, onDataChanged }: ExcelHubModalPro
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm animate-in fade-in duration-200">
-      <div className="relative w-full max-w-lg rounded-3xl bg-card border border-border/60 shadow-2xl p-6 sm:p-8 space-y-6 max-h-[90vh] overflow-y-auto">
+    <div
+      role="dialog"
+      aria-modal="true"
+      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm"
+    >
+      <motion.div
+        data-lenis-prevent
+        initial={{ opacity: 0, scale: 0.96, y: 12 }}
+        animate={{ opacity: 1, scale: 1, y: 0 }}
+        transition={{ type: "spring", stiffness: 380, damping: 32 }}
+        className="relative w-full max-w-lg rounded-3xl vellum-surface p-6 sm:p-8 space-y-5 max-h-[90vh] overflow-y-auto"
+      >
         {/* Header */}
-        <div className="flex items-center justify-between pb-3 border-b border-border/40">
-          <div className="flex items-center gap-2.5">
-            <div className="w-9 h-9 rounded-2xl bg-emerald-500/15 text-emerald-500 flex items-center justify-center font-bold">
-              <FileSpreadsheet className="w-5 h-5" />
+        <div className="flex items-center justify-between pb-3 border-b border-black/10 dark:border-white/10">
+          <div className="flex items-center gap-3">
+            <div className="w-9 h-9 rounded-2xl vellum-pill text-status-safe flex items-center justify-center">
+              <FileSpreadsheet className="w-4 h-4" />
             </div>
             <div>
-              <h2 className="text-lg font-bold">Excel Integration Hub</h2>
+              <h2 className="font-serif text-xl text-foreground">
+                Excel Integration Hub
+              </h2>
               <p className="text-xs text-muted-foreground">
-                Zero-server &bull; Your data stays in your personal Excel workbook
+                Local-first &bull; Your ledger stays in your workbook
               </p>
             </div>
           </div>
-          <button
+          <motion.button
+            type="button"
+            whileTap={{ scale: 0.95 }}
             onClick={onClose}
-            className="p-2 rounded-xl text-muted-foreground hover:text-foreground hover:bg-black/5 dark:hover:bg-white/5 transition-colors"
+            aria-label="Close Excel hub"
+            className="p-2 rounded-xl vellum-pill text-muted-foreground hover:text-foreground transition-colors"
           >
             <X className="w-4 h-4" />
-          </button>
+          </motion.button>
         </div>
 
         {/* Message banner */}
@@ -133,8 +159,8 @@ export function ExcelHubModal({ open, onClose, onDataChanged }: ExcelHubModalPro
           <div
             className={`p-3.5 rounded-2xl text-xs flex items-start gap-2.5 ${
               message.type === "success"
-                ? "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20"
-                : "bg-destructive/10 text-destructive border border-destructive/20"
+                ? "bg-status-safe/10 text-status-safe border border-status-safe/25"
+                : "bg-status-overspend/10 text-status-overspend border border-status-overspend/25"
             }`}
           >
             {message.type === "success" ? (
@@ -147,46 +173,44 @@ export function ExcelHubModal({ open, onClose, onDataChanged }: ExcelHubModalPro
         )}
 
         {/* Feature 1: Local File Auto-Sync */}
-        <Card className="p-5 space-y-3.5 bg-background/50 border border-border/60">
-          <div className="flex items-start justify-between gap-3">
-            <div className="space-y-1">
-              <div className="flex items-center gap-2">
-                <FolderSync className="w-4 h-4 text-primary" />
-                <h3 className="text-sm font-bold">Direct Local File Auto-Append</h3>
-              </div>
-              <p className="text-xs text-muted-foreground leading-relaxed">
-                Link an Excel (.xlsx) file on your computer. When linked, adding or editing expenses in the UI automatically appends rows to your file on disk!
-              </p>
+        <Card className="p-5 space-y-3.5">
+          <div className="space-y-1">
+            <div className="flex items-center gap-2">
+              <FolderSync className="w-4 h-4 text-foreground dark:text-primary" />
+              <h3 className="text-sm font-semibold text-foreground">
+                Direct Local File Auto-Append
+              </h3>
             </div>
+            <p className="text-xs text-muted-foreground leading-relaxed">
+              Link an Excel (.xlsx) file on your computer. Adding or editing
+              entries automatically updates your workbook on disk.
+            </p>
           </div>
 
           {linkedFileName ? (
-            <div className="space-y-3 pt-1">
-              <div className="flex items-center justify-between p-3 rounded-2xl bg-emerald-500/10 border border-emerald-500/20">
+            <div className="space-y-2.5 pt-1">
+              <div className="flex items-center justify-between p-3 rounded-2xl bg-status-safe/10 border border-status-safe/25">
                 <div className="flex items-center gap-2 min-w-0">
-                  <div className="w-2.5 h-2.5 rounded-full bg-emerald-500 animate-pulse" />
-                  <span className="text-xs font-semibold text-emerald-600 dark:text-emerald-400 truncate">
-                    Active: {linkedFileName}
+                  <div className="w-2 h-2 rounded-full bg-status-safe" />
+                  <span className="text-xs font-medium text-status-safe truncate tabular-mono">
+                    {linkedFileName}
                   </span>
                 </div>
                 <Button
                   size="sm"
                   variant="outline"
                   onClick={handleUnlink}
-                  className="h-7 text-[11px] px-2.5 rounded-xl text-destructive hover:bg-destructive/10 border-destructive/30"
+                  className="h-7 text-[11px] px-2.5 rounded-xl text-status-overspend"
                 >
                   <Unlink className="w-3 h-3 mr-1" /> Unlink
                 </Button>
               </div>
-              <p className="text-[11px] text-muted-foreground">
-                All changes you make in SpendWise are synced live to this file.
-              </p>
             </div>
           ) : (
             <Button
               onClick={handleLinkFile}
               disabled={isLinking}
-              className="w-full rounded-2xl text-xs font-semibold h-10 shadow-sm"
+              className="w-full text-xs h-10"
             >
               <Link2 className="w-3.5 h-3.5 mr-1.5" />
               {isLinking ? "Selecting..." : "Link or Create Local Excel File"}
@@ -194,65 +218,62 @@ export function ExcelHubModal({ open, onClose, onDataChanged }: ExcelHubModalPro
           )}
         </Card>
 
-        {/* Feature 2: Download / Export */}
-        <Card className="p-5 space-y-3 bg-background/50 border border-border/60">
-          <div className="flex items-start justify-between gap-3">
+        {/* Feature 2 & 3: Export & Import */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <Card className="p-4 space-y-3">
             <div className="space-y-1">
-              <div className="flex items-center gap-2">
-                <Download className="w-4 h-4 text-emerald-500" />
-                <h3 className="text-sm font-bold">Download Excel Workbook</h3>
-              </div>
-              <p className="text-xs text-muted-foreground leading-relaxed">
-                Download a clean, multi-tab .xlsx file with live totals, categorized expenses, monthly summaries, and people debt ledgers.
+              <h3 className="text-xs font-semibold text-foreground">
+                Export Workbook
+              </h3>
+              <p className="text-[11px] text-muted-foreground">
+                Download formatted multi-tab .xlsx snapshot.
               </p>
             </div>
-          </div>
-          <Button
-            onClick={handleExport}
-            variant="outline"
-            className="w-full rounded-2xl text-xs font-semibold h-10 border-border/60 hover:bg-black/5 dark:hover:bg-white/5"
-          >
-            <Download className="w-3.5 h-3.5 mr-1.5" /> Export .xlsx Now
-          </Button>
-        </Card>
+            <Button
+              onClick={handleExport}
+              variant="outline"
+              size="sm"
+              className="w-full text-xs"
+            >
+              <Download className="w-3.5 h-3.5 mr-1.5" /> Export .xlsx
+            </Button>
+          </Card>
 
-        {/* Feature 3: Import from Excel */}
-        <Card className="p-5 space-y-3 bg-background/50 border border-border/60">
-          <div className="space-y-1">
-            <div className="flex items-center gap-2">
-              <Upload className="w-4 h-4 text-amber-500" />
-              <h3 className="text-sm font-bold">Import from Excel</h3>
+          <Card className="p-4 space-y-3">
+            <div className="space-y-1">
+              <h3 className="text-xs font-semibold text-foreground">
+                Import Workbook
+              </h3>
+              <p className="text-[11px] text-muted-foreground">
+                Merge transactions from an existing .xlsx file.
+              </p>
             </div>
-            <p className="text-xs text-muted-foreground leading-relaxed">
-              Have an existing SpendWise Excel file? Upload it to restore or merge your transactions into the UI.
-            </p>
-          </div>
+            <input
+              ref={fileInputRef}
+              type="file"
+              accept=".xlsx, .xls"
+              onChange={handleFileUpload}
+              className="hidden"
+            />
+            <Button
+              onClick={() => fileInputRef.current?.click()}
+              disabled={isImporting}
+              variant="outline"
+              size="sm"
+              className="w-full text-xs"
+            >
+              <Upload className="w-3.5 h-3.5 mr-1.5" />
+              {isImporting ? "Importing..." : "Import .xlsx"}
+            </Button>
+          </Card>
+        </div>
 
-          <input
-            ref={fileInputRef}
-            type="file"
-            accept=".xlsx, .xls"
-            onChange={handleFileUpload}
-            className="hidden"
-          />
-          <Button
-            onClick={() => fileInputRef.current?.click()}
-            disabled={isImporting}
-            variant="outline"
-            className="w-full rounded-2xl text-xs font-semibold h-10 border-border/60 hover:bg-black/5 dark:hover:bg-white/5"
-          >
-            <Upload className="w-3.5 h-3.5 mr-1.5" />
-            {isImporting ? "Importing..." : "Choose Excel File to Import"}
-          </Button>
-        </Card>
-
-        {/* Footer */}
-        <div className="pt-2 flex justify-end">
-          <Button size="sm" onClick={onClose} className="rounded-xl px-5 text-xs">
+        <div className="pt-1 flex justify-end">
+          <Button size="sm" onClick={onClose} className="px-5 text-xs">
             Done
           </Button>
         </div>
-      </div>
+      </motion.div>
     </div>
   );
 }

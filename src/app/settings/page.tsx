@@ -2,55 +2,49 @@
 
 import * as React from "react";
 import { formatINR } from "@/lib/finance";
-import { cn } from "@/lib/utils";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select } from "@/components/ui/select";
 import { Badge } from "@/components/ui/badge";
-import { ThemeToggle } from "@/components/ui/theme-toggle";
 import { AppNav } from "@/components/app-nav";
 import { ExcelHubModal } from "@/components/excel-hub-modal";
 import { localStore } from "@/lib/local-store";
 import {
   FileSpreadsheet,
   Download,
-  FolderSync,
   Upload,
   Link2,
-  Unlink,
   Plus,
   Trash2,
   AlertTriangle,
-  Building2,
-  Smartphone,
-  Wallet,
   CheckCircle2,
-  Key,
-  User,
   Sparkles,
+  User,
 } from "lucide-react";
 
 export default function SettingsPage() {
   const [excelModalOpen, setExcelModalOpen] = React.useState(false);
-  const [linkedFileName, setLinkedFileName] = React.useState<string | null>(null);
+  const [linkedFileName, setLinkedFileName] = React.useState<string | null>(
+    null
+  );
   const [accounts, setAccounts] = React.useState<any[]>([]);
   const [categories, setCategories] = React.useState<any[]>([]);
   const [profileName, setProfileName] = React.useState("My Ledger");
   const [anthropicKey, setAnthropicKey] = React.useState("");
   const [keySavedMsg, setKeySavedMsg] = React.useState(false);
+  const [profileSavedMsg, setProfileSavedMsg] = React.useState(false);
 
-  // New Account state
   const [newAccName, setNewAccName] = React.useState("");
-  const [newAccType, setNewAccType] = React.useState<"cash" | "bank" | "upi" | "credit_card">("bank");
-  const [newAccOpening, setNewAccOpening] = React.useState("0.00");
+  const [newAccType, setNewAccType] = React.useState<
+    "cash" | "bank" | "upi" | "credit_card"
+  >("bank");
 
-  // New Category state
   const [newCatName, setNewCatName] = React.useState("");
-  const [newCatColor, setNewCatColor] = React.useState("#6366F1");
-  const [newCatType, setNewCatType] = React.useState<"expense" | "income">("expense");
+  const [newCatType, setNewCatType] = React.useState<"expense" | "income">(
+    "expense"
+  );
 
-  // Reset modal state
   const [resetModalOpen, setResetModalOpen] = React.useState(false);
   const [resetConfirmText, setResetConfirmText] = React.useState("");
 
@@ -72,14 +66,13 @@ export default function SettingsPage() {
     loadSettingsData();
   }, [loadSettingsData]);
 
-  // Profile Save
   const handleSaveProfile = (e: React.FormEvent) => {
     e.preventDefault();
     localStore.updateUserProfile({ name: profileName });
-    alert("Profile saved successfully!");
+    setProfileSavedMsg(true);
+    setTimeout(() => setProfileSavedMsg(false), 2500);
   };
 
-  // API Key Save
   const handleSaveApiKey = (e: React.FormEvent) => {
     e.preventDefault();
     localStore.setAnthropicApiKey(anthropicKey);
@@ -87,7 +80,6 @@ export default function SettingsPage() {
     setTimeout(() => setKeySavedMsg(false), 2500);
   };
 
-  // Create Account
   const handleCreateAccount = (e: React.FormEvent) => {
     e.preventDefault();
     if (!newAccName.trim()) return;
@@ -95,15 +87,13 @@ export default function SettingsPage() {
     localStore.addAccount({
       name: newAccName.trim(),
       type: newAccType,
-      initialBalance: newAccOpening || "0.00",
+      initialBalance: "0.00",
     });
 
     setNewAccName("");
-    setNewAccOpening("0.00");
     loadSettingsData();
   };
 
-  // Create Category
   const handleCreateCategory = (e: React.FormEvent) => {
     e.preventDefault();
     if (!newCatName.trim()) return;
@@ -114,15 +104,17 @@ export default function SettingsPage() {
       name: newCatName.trim(),
       type: newCatType,
       icon: "Tag",
-      color: newCatColor,
+      color: newCatType === "income" ? "#15803D" : "#C2410C",
     });
-    localStorage.setItem("spendwise_local_categories_v2", JSON.stringify(currentCats));
+    localStorage.setItem(
+      "spendwise_local_categories_v2",
+      JSON.stringify(currentCats)
+    );
 
     setNewCatName("");
     loadSettingsData();
   };
 
-  // Export JSON Backup
   const handleExportJSON = () => {
     const data = {
       transactions: localStore.getTransactions(),
@@ -132,22 +124,19 @@ export default function SettingsPage() {
       exportedAt: new Date().toISOString(),
     };
 
-    const blob = new Blob([JSON.stringify(data, null, 2)], { type: "application/json" });
+    const blob = new Blob([JSON.stringify(data, null, 2)], {
+      type: "application/json",
+    });
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
-    a.download = `SpendWise_Backup_${new Date().toISOString().slice(0, 10)}.json`;
+    a.download = `Vellum_Backup_${new Date().toISOString().slice(0, 10)}.json`;
     a.click();
     URL.revokeObjectURL(url);
   };
 
-  // Reset All Local Data
   const handleConfirmReset = () => {
-    if (resetConfirmText !== "RESET ALL DATA") {
-      alert("Please type 'RESET ALL DATA' exactly to confirm.");
-      return;
-    }
-
+    if (resetConfirmText !== "RESET ALL DATA") return;
     localStore.resetAllData();
     setResetModalOpen(false);
     window.location.reload();
@@ -164,128 +153,74 @@ export default function SettingsPage() {
         onDataChanged={loadSettingsData}
       />
 
-      <div className="container max-w-4xl py-6 sm:py-8 space-y-8">
+      <div className="container max-w-4xl py-7 sm:py-10 space-y-6">
         <div>
-          <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight">
-            Settings &amp; Preferences
-          </h1>
-          <p className="text-xs sm:text-sm text-muted-foreground mt-0.5">
-            Zero-server, local-first configuration. Your data stays in your personal Excel file.
+          <p className="text-[11px] uppercase tracking-[0.14em] font-semibold text-muted-foreground">
+            Preferences &amp; Storage
           </p>
+          <h1 className="font-serif text-4xl text-foreground tracking-tight mt-1">
+            Settings
+          </h1>
         </div>
 
-        {/* 1. Excel Integration Hub Card */}
-        <Card className="p-6 space-y-5 border-l-4 border-l-emerald-500">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-border/40">
+        {/* Excel Integration */}
+        <Card className="p-6 space-y-4">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-black/[0.06] dark:border-white/[0.08]">
             <div className="flex items-center gap-3">
-              <div className="w-10 h-10 rounded-2xl bg-emerald-500/15 text-emerald-500 flex items-center justify-center shrink-0">
-                <FileSpreadsheet className="w-5 h-5" />
+              <div className="w-9 h-9 rounded-2xl vellum-pill text-status-safe flex items-center justify-center shrink-0">
+                <FileSpreadsheet className="w-4 h-4" />
               </div>
               <div>
-                <h2 className="text-base font-bold text-foreground">
-                  Excel Synchronization &amp; Storage
+                <h2 className="font-serif text-xl text-foreground">
+                  Excel Workbook Sync
                 </h2>
                 <p className="text-xs text-muted-foreground">
-                  Auto-append transactions directly to your local Excel (.xlsx) file
+                  Auto-append entries directly to a local .xlsx workbook
                 </p>
               </div>
             </div>
-
-            <Badge
-              variant={linkedFileName ? "income" : "outline"}
-              className="w-fit"
-            >
-              {linkedFileName ? "File Linked & Auto-Syncing" : "Standalone / Manual Export"}
+            <Badge variant={linkedFileName ? "income" : "outline"}>
+              {linkedFileName ? "Linked & Active" : "Manual Export"}
             </Badge>
           </div>
 
-          <div className="space-y-4">
-            {linkedFileName ? (
-              <div className="p-4 rounded-2xl bg-emerald-500/10 border border-emerald-500/20 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                <div className="flex items-center gap-2.5">
-                  <div className="w-2.5 h-2.5 rounded-full bg-emerald-500 animate-pulse" />
-                  <div>
-                    <span className="text-xs font-bold text-emerald-600 dark:text-emerald-400">
-                      Linked: {linkedFileName}
-                    </span>
-                    <p className="text-[11px] text-muted-foreground mt-0.5">
-                      New entries in SpendWise automatically append to this Excel sheet on your disk.
-                    </p>
-                  </div>
-                </div>
-                <div className="flex items-center gap-2">
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    onClick={() => localStore.exportToExcel()}
-                    className="h-8 text-xs rounded-xl"
-                  >
-                    <Download className="w-3.5 h-3.5 mr-1" /> Download
-                  </Button>
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    onClick={() => setExcelModalOpen(true)}
-                    className="h-8 text-xs rounded-xl"
-                  >
-                    Manage
-                  </Button>
-                </div>
-              </div>
-            ) : (
-              <div className="p-4 rounded-2xl bg-white/40 dark:bg-card border border-border/50 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                <div>
-                  <span className="text-xs font-bold text-foreground">
-                    Link Your Local Excel File
-                  </span>
-                  <p className="text-[11px] text-muted-foreground mt-0.5">
-                    Connect an Excel workbook on your computer to enable continuous automatic appending.
-                  </p>
-                </div>
-                <div className="flex items-center gap-2">
-                  <Button
-                    size="sm"
-                    onClick={() => setExcelModalOpen(true)}
-                    className="h-8 text-xs rounded-xl shadow-sm"
-                  >
-                    <Link2 className="w-3.5 h-3.5 mr-1" /> Open Excel Hub
-                  </Button>
-                </div>
-              </div>
-            )}
-
-            <div className="flex flex-wrap gap-2.5 pt-1">
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={() => localStore.exportToExcel()}
-                className="text-xs rounded-xl"
-              >
-                <Download className="w-3.5 h-3.5 mr-1.5" />
-                Export Full Excel Workbook (.xlsx)
-              </Button>
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={() => setExcelModalOpen(true)}
-                className="text-xs rounded-xl"
-              >
-                <Upload className="w-3.5 h-3.5 mr-1.5" />
-                Import Existing Excel
-              </Button>
-            </div>
+          <div className="flex flex-wrap gap-2.5">
+            <Button size="sm" onClick={() => setExcelModalOpen(true)}>
+              <Link2 className="w-3.5 h-3.5 mr-1.5" />
+              {linkedFileName ? `Manage (${linkedFileName})` : "Open Excel Hub"}
+            </Button>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => localStore.exportToExcel()}
+            >
+              <Download className="w-3.5 h-3.5 mr-1.5" />
+              Export .xlsx
+            </Button>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => setExcelModalOpen(true)}
+            >
+              <Upload className="w-3.5 h-3.5 mr-1.5" />
+              Import .xlsx
+            </Button>
           </div>
         </Card>
 
-        {/* 2. User Profile / Ledger Personalization */}
+        {/* Ledger Profile */}
         <Card className="p-6 space-y-4">
-          <div className="flex items-center gap-3 pb-3 border-b border-border/40">
-            <div className="w-9 h-9 rounded-2xl bg-primary/15 text-primary flex items-center justify-center font-bold">
+          <div className="flex items-center gap-3 pb-3 border-b border-black/[0.06] dark:border-white/[0.08]">
+            <div className="w-9 h-9 rounded-2xl vellum-pill text-foreground flex items-center justify-center">
               <User className="w-4 h-4" />
             </div>
             <div>
-              <h2 className="text-base font-bold text-foreground">Ledger Profile</h2>
-              <p className="text-xs text-muted-foreground">Customize your personal ledger title</p>
+              <h2 className="font-serif text-xl text-foreground">
+                Ledger Profile
+              </h2>
+              <p className="text-xs text-muted-foreground">
+                Personalize your ledger display title
+              </p>
             </div>
           </div>
 
@@ -293,85 +228,96 @@ export default function SettingsPage() {
             <Input
               value={profileName}
               onChange={(e) => setProfileName(e.target.value)}
-              placeholder="e.g. Jayant's Ledger"
+              placeholder="e.g. Personal Ledger"
               className="max-w-md text-sm"
             />
-            <Button type="submit" size="sm" className="rounded-xl px-5 text-xs">
+            <Button type="submit" size="sm" className="px-5 text-xs">
               Save Title
             </Button>
           </form>
+          {profileSavedMsg && (
+            <p className="text-xs text-status-safe font-medium flex items-center gap-1.5">
+              <CheckCircle2 className="w-3.5 h-3.5" /> Profile updated
+            </p>
+          )}
         </Card>
 
-        {/* 3. Anthropic Claude API Key (Optional for OCR) */}
+        {/* Optional Claude OCR Key */}
         <Card className="p-6 space-y-4">
-          <div className="flex items-center justify-between pb-3 border-b border-border/40">
+          <div className="flex items-center justify-between pb-3 border-b border-black/[0.06] dark:border-white/[0.08]">
             <div className="flex items-center gap-3">
-              <div className="w-9 h-9 rounded-2xl bg-purple-500/15 text-purple-500 flex items-center justify-center font-bold">
+              <div className="w-9 h-9 rounded-2xl vellum-pill text-foreground dark:text-primary flex items-center justify-center">
                 <Sparkles className="w-4 h-4" />
               </div>
               <div>
-                <h2 className="text-base font-bold text-foreground">
-                  Receipt &amp; UPI OCR Scanning Key (Optional)
+                <h2 className="font-serif text-xl text-foreground">
+                  Receipt &amp; UPI OCR Key
                 </h2>
                 <p className="text-xs text-muted-foreground">
-                  Provide your own Claude API key to scan physical receipts and UPI screenshots
+                  Optional Anthropic API key stored locally in your browser
                 </p>
               </div>
             </div>
-            <Badge variant="outline" className="text-[10px]">
-              Optional
-            </Badge>
+            <Badge variant="outline">Optional</Badge>
           </div>
 
-          <form onSubmit={handleSaveApiKey} className="space-y-3">
+          <form onSubmit={handleSaveApiKey} className="space-y-2.5">
             <div className="flex flex-col sm:flex-row gap-3">
               <Input
                 type="password"
                 value={anthropicKey}
                 onChange={(e) => setAnthropicKey(e.target.value)}
                 placeholder="sk-ant-api03-..."
-                className="max-w-md text-sm font-mono"
+                className="max-w-md text-sm tabular-mono"
               />
-              <Button type="submit" size="sm" variant="outline" className="rounded-xl px-5 text-xs">
+              <Button type="submit" size="sm" variant="outline" className="px-5 text-xs">
                 Save Key
               </Button>
             </div>
-            <p className="text-[11px] text-muted-foreground">
-              Stored strictly inside your browser&apos;s local storage. Never sent to any server.
-            </p>
             {keySavedMsg && (
-              <p className="text-xs text-emerald-500 font-semibold flex items-center gap-1">
-                <CheckCircle2 className="w-3.5 h-3.5" /> API key saved locally!
+              <p className="text-xs text-status-safe font-medium flex items-center gap-1.5">
+                <CheckCircle2 className="w-3.5 h-3.5" /> API key saved locally
               </p>
             )}
           </form>
         </Card>
 
-        {/* 4. Accounts Management */}
+        {/* Accounts Management */}
         <Card className="p-6 space-y-5">
-          <div className="flex items-center justify-between pb-3 border-b border-border/40">
-            <h2 className="text-base font-bold text-foreground">Accounts &amp; Wallets</h2>
-            <span className="text-xs text-muted-foreground">{accounts.length} configured</span>
+          <div className="flex items-center justify-between pb-3 border-b border-black/[0.06] dark:border-white/[0.08]">
+            <h2 className="font-serif text-xl text-foreground">
+              Accounts &amp; Wallets
+            </h2>
+            <span className="text-xs tabular-mono text-muted-foreground">
+              {accounts.length} active
+            </span>
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             {accounts.map((acc) => (
               <div
                 key={acc.id}
-                className="p-3.5 rounded-2xl bg-white/40 dark:bg-card border border-border/50 flex items-center justify-between"
+                className="p-3.5 rounded-2xl vellum-pill flex items-center justify-between"
               >
                 <div>
-                  <span className="text-xs font-bold text-foreground block">{acc.name}</span>
-                  <span className="text-[10px] text-muted-foreground uppercase">{acc.type}</span>
+                  <span className="text-xs font-semibold text-foreground block">
+                    {acc.name}
+                  </span>
+                  <span className="text-[10px] text-muted-foreground uppercase">
+                    {acc.type}
+                  </span>
                 </div>
-                <span className="text-xs font-bold text-foreground">
-                  Opening: ₹{parseFloat(acc.initialBalance || "0").toLocaleString("en-IN")}
+                <span className="text-xs font-medium tabular-mono text-foreground">
+                  {formatINR(acc.initialBalance || "0.00")}
                 </span>
               </div>
             ))}
           </div>
 
-          <form onSubmit={handleCreateAccount} className="pt-2 border-t border-border/30 grid grid-cols-1 sm:grid-cols-4 gap-2.5 items-end">
+          <form
+            onSubmit={handleCreateAccount}
+            className="pt-3 border-t border-black/[0.06] dark:border-white/[0.08] grid grid-cols-1 sm:grid-cols-4 gap-2.5 items-end"
+          >
             <div className="sm:col-span-2">
               <label className="text-[11px] font-semibold text-muted-foreground block mb-1">
                 Account Name
@@ -392,47 +338,52 @@ export default function SettingsPage() {
                 onChange={(e) => setNewAccType(e.target.value as any)}
                 className="h-9 text-xs"
               >
-                <option value="bank">Bank Account</option>
+                <option value="bank">Bank</option>
                 <option value="upi">UPI</option>
                 <option value="cash">Cash</option>
-                <option value="credit_card">Credit Card</option>
+                <option value="credit_card">Card</option>
               </Select>
             </div>
-            <Button type="submit" size="sm" className="h-9 text-xs rounded-xl">
-              <Plus className="w-3.5 h-3.5 mr-1" /> Add Account
+            <Button type="submit" size="sm" className="h-9 text-xs">
+              <Plus className="w-3.5 h-3.5 mr-1" /> Add
             </Button>
           </form>
         </Card>
 
-        {/* 5. Categories Management */}
+        {/* Categories Management */}
         <Card className="p-6 space-y-5">
-          <div className="flex items-center justify-between pb-3 border-b border-border/40">
-            <h2 className="text-base font-bold text-foreground">Spending &amp; Income Categories</h2>
-            <span className="text-xs text-muted-foreground">{categories.length} total</span>
+          <div className="flex items-center justify-between pb-3 border-b border-black/[0.06] dark:border-white/[0.08]">
+            <h2 className="font-serif text-xl text-foreground">Categories</h2>
+            <span className="text-xs tabular-mono text-muted-foreground">
+              {categories.length} total
+            </span>
           </div>
 
           <div className="flex flex-wrap gap-2">
             {categories.map((cat) => (
               <div
                 key={cat.id}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border border-border/50 text-xs font-semibold"
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full vellum-pill text-xs font-medium"
               >
                 <span
-                  className="w-2.5 h-2.5 rounded-full"
+                  className="w-2 h-2 rounded-full"
                   style={{ backgroundColor: cat.color }}
                 />
                 <span>{cat.name}</span>
-                <span className="text-[10px] text-muted-foreground uppercase ml-1">
+                <span className="text-[10px] text-muted-foreground uppercase">
                   ({cat.type})
                 </span>
               </div>
             ))}
           </div>
 
-          <form onSubmit={handleCreateCategory} className="pt-2 border-t border-border/30 grid grid-cols-1 sm:grid-cols-4 gap-2.5 items-end">
+          <form
+            onSubmit={handleCreateCategory}
+            className="pt-3 border-t border-black/[0.06] dark:border-white/[0.08] grid grid-cols-1 sm:grid-cols-4 gap-2.5 items-end"
+          >
             <div className="sm:col-span-2">
               <label className="text-[11px] font-semibold text-muted-foreground block mb-1">
-                New Category Name
+                New Category
               </label>
               <Input
                 value={newCatName}
@@ -454,37 +405,31 @@ export default function SettingsPage() {
                 <option value="income">Income</option>
               </Select>
             </div>
-            <Button type="submit" size="sm" className="h-9 text-xs rounded-xl">
-              <Plus className="w-3.5 h-3.5 mr-1" /> Add Category
+            <Button type="submit" size="sm" className="h-9 text-xs">
+              <Plus className="w-3.5 h-3.5 mr-1" /> Add
             </Button>
           </form>
         </Card>
 
-        {/* 6. Data Backup & Reset */}
-        <Card className="p-6 space-y-4 border-destructive/30">
-          <div className="flex items-center justify-between pb-3 border-b border-border/40">
-            <div>
-              <h2 className="text-base font-bold text-foreground">Data Sovereignty &amp; Reset</h2>
-              <p className="text-xs text-muted-foreground">
-                Export offline backup or wipe local storage
-              </p>
-            </div>
+        {/* Data Backup & Reset */}
+        <Card className="p-6 space-y-4">
+          <div className="pb-3 border-b border-black/[0.06] dark:border-white/[0.08]">
+            <h2 className="font-serif text-xl text-foreground">
+              Data Backup &amp; Reset
+            </h2>
+            <p className="text-xs text-muted-foreground">
+              Download portable backups or clear browser storage
+            </p>
           </div>
 
           <div className="flex flex-wrap gap-3">
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={handleExportJSON}
-              className="text-xs rounded-xl"
-            >
-              <Download className="w-3.5 h-3.5 mr-1.5" /> Export Offline JSON Backup
+            <Button variant="outline" size="sm" onClick={handleExportJSON}>
+              <Download className="w-3.5 h-3.5 mr-1.5" /> Export JSON Backup
             </Button>
             <Button
               variant="outline"
               size="sm"
               onClick={() => localStore.exportToExcel()}
-              className="text-xs rounded-xl"
             >
               <FileSpreadsheet className="w-3.5 h-3.5 mr-1.5" /> Export Excel (.xlsx)
             </Button>
@@ -492,7 +437,7 @@ export default function SettingsPage() {
               variant="outline"
               size="sm"
               onClick={() => setResetModalOpen(true)}
-              className="text-xs rounded-xl text-destructive hover:bg-destructive/10 border-destructive/40 ml-auto"
+              className="text-status-overspend ml-auto"
             >
               <Trash2 className="w-3.5 h-3.5 mr-1.5" /> Reset Local Data
             </Button>
@@ -502,24 +447,29 @@ export default function SettingsPage() {
 
       {/* Reset Confirmation Modal */}
       {resetModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm">
-          <Card className="w-full max-w-md p-6 space-y-4 border-destructive">
-            <div className="flex items-center gap-3 text-destructive">
-              <AlertTriangle className="w-6 h-6 shrink-0" />
-              <h3 className="text-lg font-bold">Confirm Local Data Reset</h3>
+        <div
+          role="dialog"
+          aria-modal="true"
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/55 backdrop-blur-sm"
+        >
+          <Card data-lenis-prevent className="w-full max-w-md p-6 space-y-4">
+            <div className="flex items-center gap-3 text-status-overspend">
+              <AlertTriangle className="w-5 h-5 shrink-0" />
+              <h3 className="font-serif text-2xl">Confirm Local Reset</h3>
             </div>
             <p className="text-xs text-muted-foreground leading-relaxed">
-              This will permanently wipe all local transactions, accounts, and categories stored in your browser. If you have an exported Excel file, that file will not be affected.
+              This permanently clears all transactions, accounts, and categories
+              in browser storage. Exported Excel files on disk are unaffected.
             </p>
             <div className="space-y-1">
-              <label className="text-xs font-bold text-foreground">
-                Type <span className="text-destructive font-mono">RESET ALL DATA</span> to confirm:
+              <label className="text-xs font-medium text-foreground">
+                Type <span className="tabular-mono font-semibold">RESET ALL DATA</span> to confirm:
               </label>
               <Input
                 value={resetConfirmText}
                 onChange={(e) => setResetConfirmText(e.target.value)}
                 placeholder="RESET ALL DATA"
-                className="text-sm font-mono"
+                className="text-sm tabular-mono"
               />
             </div>
             <div className="flex justify-end gap-2.5 pt-2">
@@ -527,7 +477,6 @@ export default function SettingsPage() {
                 variant="outline"
                 size="sm"
                 onClick={() => setResetModalOpen(false)}
-                className="rounded-xl text-xs"
               >
                 Cancel
               </Button>
@@ -536,7 +485,6 @@ export default function SettingsPage() {
                 variant="destructive"
                 onClick={handleConfirmReset}
                 disabled={resetConfirmText !== "RESET ALL DATA"}
-                className="rounded-xl text-xs"
               >
                 Confirm Wipe
               </Button>

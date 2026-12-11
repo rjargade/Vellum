@@ -218,15 +218,19 @@ export function BillScannerModal({
     <div
       role="dialog"
       aria-modal="true"
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-md"
+      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/55 backdrop-blur-sm"
     >
-      <Card className="max-w-sm w-full p-6 text-center space-y-4 shadow-2xl relative">
+      <Card
+        data-lenis-prevent
+        className="max-w-sm w-full p-6 text-center space-y-4 relative"
+      >
         <button
           type="button"
           onClick={() => onOpenChange(false)}
-          className="absolute right-4 top-4 p-1 rounded-full text-muted-foreground hover:text-foreground"
+          aria-label="Close scanner"
+          className="absolute right-4 top-4 p-1.5 rounded-xl vellum-pill text-muted-foreground hover:text-foreground"
         >
-          <X className="w-5 h-5" />
+          <X className="w-4 h-4" />
         </button>
 
         {/* Hidden File Input */}
@@ -239,40 +243,40 @@ export function BillScannerModal({
           className="hidden"
         />
 
-        <div className="w-16 h-16 rounded-3xl bg-primary/10 text-primary flex items-center justify-center mx-auto shadow-inner">
+        <div className="w-14 h-14 rounded-2xl vellum-pill text-foreground dark:text-primary flex items-center justify-center mx-auto">
           {mode === "camera" ? (
-            <Camera className="w-8 h-8" />
+            <Camera className="w-6 h-6" />
           ) : (
-            <ImageUp className="w-8 h-8" />
+            <ImageUp className="w-6 h-6" />
           )}
         </div>
 
         <div>
-          <h2 className="text-lg font-bold">
+          <h2 className="font-serif text-xl text-foreground">
             {isScanning
-              ? "Analyzing Bill..."
+              ? "Analyzing Receipt..."
               : mode === "camera"
               ? "Scanning with Camera"
               : "Uploading UPI Screenshot"}
           </h2>
           <p className="text-xs text-muted-foreground mt-1">
             {isScanning
-              ? "Extracting merchant, items, taxes, and total amount via Claude AI..."
+              ? "Extracting merchant, items, taxes, and total amount..."
               : "Select a receipt or screenshot to scan."}
           </p>
         </div>
 
         {isScanning && (
           <div className="flex flex-col items-center gap-3 py-4">
-            <div className="w-10 h-10 border-4 border-primary/30 border-t-primary rounded-full animate-spin" />
-            <span className="text-xs font-semibold text-primary">
-              Running OCR &amp; Math Validation...
+            <div className="w-9 h-9 border-2 border-foreground/20 border-t-foreground dark:border-primary/30 dark:border-t-primary rounded-full animate-spin" />
+            <span className="text-xs font-medium text-muted-foreground">
+              Running OCR &amp; math checks...
             </span>
           </div>
         )}
 
         {errorMsg && (
-          <div className="p-3 rounded-2xl bg-destructive/15 text-destructive text-xs font-medium flex items-center gap-2">
+          <div className="p-3 rounded-2xl bg-status-overspend/10 border border-status-overspend/25 text-status-overspend text-xs font-medium flex items-center gap-2 text-left">
             <AlertCircle className="w-4 h-4 shrink-0" />
             <span>{errorMsg}</span>
           </div>

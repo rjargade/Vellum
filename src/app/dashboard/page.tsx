@@ -1,91 +1,81 @@
 "use client";
 
 import * as React from "react";
-import Link from "next/link";
-import {
-  Wallet,
-  Building2,
-  Smartphone,
-  ArrowUpRight,
-  ArrowDownLeft,
-  HandCoins,
-  Receipt,
-  Plus,
-  ChevronRight,
-  TrendingUp,
-  TrendingDown,
-  Sparkles,
-  PieChart as PieChartIcon,
-  Calendar,
-} from "lucide-react";
-import { formatINR, type TransactionType } from "@/lib/finance";
-import { Card, CardHeader, CardTitle, CardContent } from "@/components/ui/card";
-import { Button } from "@/components/ui/button";
-import { Badge } from "@/components/ui/badge";
-import { Skeleton } from "@/components/ui/skeleton";
-import { ChartWrapper } from "@/components/ui/chart-wrapper";
+import { AnimatePresence, motion } from "framer-motion";
+import { Edit2, Trash2, X, ArrowUpRight, ArrowDownLeft, HandCoins } from "lucide-react";
+import { formatINR, rupeesToPaise, type TransactionType } from "@/lib/finance";
 import { AppNav } from "@/components/app-nav";
-import { QuickAddSheet } from "@/components/quick-add-sheet";
+import { DailySpendChart } from "@/components/daily-spend-chart";
 import {
-  BarChart,
-  Bar,
-  PieChart,
-  Pie,
-  Cell,
-  XAxis,
-  YAxis,
-  Tooltip,
-  ResponsiveContainer,
-} from "recharts";
+  CategoryBudgetsRail,
+  type CategoryBudgetRow,
+} from "@/components/category-budgets-rail";
+import {
+  QuickAddSheet,
+  type EditableTransaction,
+  type PreFillData,
+} from "@/components/quick-add-sheet";
+import { UndoToast } from "@/components/undo-toast";
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Skeleton } from "@/components/ui/skeleton";
+import { Button } from "@/components/ui/button";
+import type { StoredTransaction } from "@/lib/local-store";
 import { cn } from "@/lib/utils";
 
+type FilterTab = "all" | "expense" | "income";
+
 export default function DashboardPage() {
+  const [selectedMonth, setSelectedMonth] = React.useState(() =>
+    new Date().toISOString().slice(0, 7)
+  );
+  const [searchQuery, setSearchQuery] = React.useState("");
+  const [activeTab, setActiveTab] = React.useState<FilterTab>("all");
+  const [selectedCategoryId, setSelectedCategoryId] = React.useState<string | null>(
+    null
+  );
+
   const [isLoading, setIsLoading] = React.useState(true);
   const [accounts, setAccounts] = React.useState<any[]>([]);
   const [categories, setCategories] = React.useState<any[]>([]);
-  const [recentTransactions, setRecentTransactions] = React.useState<any[]>([]);
-  const [ledgerData, setLedgerData] = React.useState<any>({
-    ledger: [],
-    summary: {},
-  });
-  const [reportData, setReportData] = React.useState<any>(null);
+  const [allTransactions, setAllTransactions] = React.useState<StoredTransaction[]>(
+    []
+  );
+  const [monthlyReport, setMonthlyReport] = React.useState<any>(null);
+  const [peopleLedger, setPeopleLedger] = React.useState<any[]>([]);
+  const [linkedExcelName, setLinkedExcelName] = React.useState<string | null>(null);
 
-  const [quickAddOpen, setQuickAddOpen] = React.useState(false);
-  const [quickAddPrefill, setQuickAddPrefill] = React.useState<any>(null);
+  // Slide-over drawer state (Create or Edit)
+  const [drawerOpen, setDrawerOpen] = React.useState(false);
+  const [drawerPrefill, setDrawerPrefill] = React.useState<PreFillData | null>(null);
+  const [editingTx, setEditingTx] = React.useState<EditableTransaction | null>(null);
 
-  const handleSettlePerson = (item: any) => {
-    const isTheyOwe = item.direction === "they_owe_me" || item.status === "you_are_owed";
-    const numAmount = (item.formattedAmount || item.netBalanceFormatted || "")
-      .replace(/[^0-9.]/g, "");
-
-    setQuickAddPrefill({
-      type: isTheyOwe ? "repayment_received" : "repayment_made",
-      person: item.person,
-      amount: numAmount || undefined,
-      note: `Settlement with ${item.person}`,
-    });
-    setQuickAddOpen(true);
-  };
+  // Undo delete toast state
+  const [deletedBackup, setDeletedBackup] = React.useState<StoredTransaction | null>(
+    null
+  );
+  const undoTimerRef = React.useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const loadDashboardData = React.useCallback(async () => {
     try {
       setIsLoading(true);
       const { localStore } = await import("@/lib/local-store");
-      const { rupeesToPaise, formatINR } = await import("@/lib/finance");
-      const currentMonth = new Date().toISOString().slice(0, 7);
 
       const rawAccounts = localStore.getAccounts();
       const rawCategories = localStore.getCategories();
       const allTxs = localStore.getTransactions();
-      const monthly = localStore.getMonthlyReport(currentMonth);
-      const peopleLedger = localStore.getPeopleLedger();
+      const monthly = localStore.getMonthlyReport(selectedMonth);
+      const ledgerRes = localStore.getPeopleLedger();
+      const fileName = await localStore.getLinkedExcelFileName();
 
-      // Calculate live balances per account
       const computedAccounts = rawAccounts.map((a) => {
         let balPaise = rupeesToPaise(a.initialBalance);
         for (const t of allTxs.filter((tx) => tx.accountId === a.id)) {
           const amt = rupeesToPaise(t.amount);
-          if (t.type === "income" || t.type === "borrowed" || t.type === "repayment_received") {
+          if (
+            t.type === "income" ||
+            t.type === "borrowed" ||
+            t.type === "repayment_received"
+          ) {
             balPaise += amt;
           } else {
             balPaise -= amt;
@@ -99,555 +89,514 @@ export default function DashboardPage() {
 
       setAccounts(computedAccounts);
       setCategories(rawCategories);
-      setRecentTransactions(allTxs.slice(0, 8));
-
-      setReportData({
-        totals: {
-          expenseFormatted: monthly.totalExpenseFormatted,
-          incomeFormatted: monthly.totalIncomeFormatted,
-          netSavingsFormatted: monthly.netSavingsFormatted,
-          expenseChangePercentage: null,
-        },
-        categories: monthly.categoryBreakdown.map((c) => ({
-          name: c.category,
-          amountNumeric: c.amount,
-          formattedAmount: c.formattedAmount,
-          percentage: c.percentage,
-          color: c.color,
-        })),
-        daily: monthly.dailySpend,
-      });
-
-      const totalLentPaise = peopleLedger.ledger.reduce((s, x) => s + x.totalLentPaise, 0);
-      const totalBorrowedPaise = peopleLedger.ledger.reduce((s, x) => s + x.totalBorrowedPaise, 0);
-
-      setLedgerData({
-        ledger: peopleLedger.ledger.map((l) => ({
-          person: l.person,
-          netBalancePaise: l.netBalancePaise.toString(),
-          netBalanceFormatted: l.formattedNetBalance,
-          totalLentFormatted: formatINR(l.totalLentPaise),
-          totalBorrowedFormatted: formatINR(l.totalBorrowedPaise),
-          status: l.status,
-          direction: l.direction,
-          formattedAmount: l.formattedAmount || l.formattedNetBalance,
-        })),
-        summary: {
-          net: peopleLedger.overallFormatted,
-          netBalanceFormatted: peopleLedger.overallFormatted,
-          totalLentFormatted: formatINR(totalLentPaise),
-          totalBorrowedFormatted: formatINR(totalBorrowedPaise),
-        },
-      });
+      setAllTransactions(allTxs);
+      setMonthlyReport(monthly);
+      setPeopleLedger(ledgerRes.ledger || []);
+      setLinkedExcelName(fileName);
     } catch (err) {
-      console.error("Dashboard data load error:", err);
+      console.error("Dashboard load error:", err);
     } finally {
       setIsLoading(false);
     }
-  }, []);
+  }, [selectedMonth]);
 
   React.useEffect(() => {
     loadDashboardData();
   }, [loadDashboardData]);
 
-  // Compute Total Net Balance across all accounts
-  const totalBalancePaise = accounts.reduce(
-    (acc, cur) => acc + BigInt(cur.balancePaise || "0"),
-    0n
+  // Total balance across all accounts (in paise)
+  const totalBalancePaise = React.useMemo(
+    () =>
+      accounts.reduce(
+        (sum, acc) => sum + BigInt(acc.balancePaise || "0"),
+        0n
+      ),
+    [accounts]
   );
 
-  const getAccountIcon = (type: string) => {
-    switch (type) {
-      case "bank":
-        return <Building2 className="w-4 h-4 text-primary" />;
-      case "upi":
-        return <Smartphone className="w-4 h-4 text-emerald-500" />;
-      default:
-        return <Wallet className="w-4 h-4 text-amber-500" />;
+  // Transactions scoped to selected month + filters
+  const monthTransactions = React.useMemo(
+    () =>
+      allTransactions.filter((t) =>
+        t.date.startsWith(selectedMonth)
+      ),
+    [allTransactions, selectedMonth]
+  );
+
+  const filteredTransactions = React.useMemo(() => {
+    return monthTransactions.filter((tx) => {
+      if (activeTab === "expense") {
+        if (!["expense", "lent", "repayment_made"].includes(tx.type)) {
+          return false;
+        }
+      } else if (activeTab === "income") {
+        if (!["income", "borrowed", "repayment_received"].includes(tx.type)) {
+          return false;
+        }
+      }
+
+      if (selectedCategoryId && tx.categoryId !== selectedCategoryId) {
+        return false;
+      }
+
+      if (searchQuery.trim()) {
+        const q = searchQuery.toLowerCase();
+        const matchNote = tx.note?.toLowerCase().includes(q);
+        const matchPerson = tx.person?.toLowerCase().includes(q);
+        const matchCat = tx.categoryName?.toLowerCase().includes(q);
+        const matchAcc = tx.accountName?.toLowerCase().includes(q);
+        if (!matchNote && !matchPerson && !matchCat && !matchAcc) {
+          return false;
+        }
+      }
+      return true;
+    });
+  }, [monthTransactions, activeTab, selectedCategoryId, searchQuery]);
+
+  // Group filtered transactions by date
+  const groupedTransactions = React.useMemo(() => {
+    const groups: Array<{ label: string; items: StoredTransaction[] }> = [];
+    const map = new Map<string, StoredTransaction[]>();
+    const todayStr = new Date().toDateString();
+    const yesterday = new Date();
+    yesterday.setDate(yesterday.getDate() - 1);
+    const yesterdayStr = yesterday.toDateString();
+
+    for (const tx of filteredTransactions) {
+      const d = new Date(tx.date);
+      const dStr = d.toDateString();
+      let label: string;
+      if (dStr === todayStr) label = "Today";
+      else if (dStr === yesterdayStr) label = "Yesterday";
+      else {
+        label = d.toLocaleDateString("en-IN", {
+          weekday: "short",
+          day: "2-digit",
+          month: "short",
+          year: "numeric",
+        });
+      }
+
+      if (!map.has(label)) {
+        const arr: StoredTransaction[] = [];
+        map.set(label, arr);
+        groups.push({ label, items: arr });
+      }
+      map.get(label)!.push(tx);
     }
+    return groups;
+  }, [filteredTransactions]);
+
+  // Category budget rows for sticky right rail (real spend per expense category)
+  const categoryBudgetRows: CategoryBudgetRow[] = React.useMemo(() => {
+    const spendByCatId = new Map<string, bigint>();
+    for (const tx of monthTransactions) {
+      if (tx.type === "expense") {
+        const key = tx.categoryId || "cat-misc";
+        spendByCatId.set(
+          key,
+          (spendByCatId.get(key) || 0n) + rupeesToPaise(tx.amount)
+        );
+      }
+    }
+
+    return categories
+      .filter((c) => c.type === "expense" || spendByCatId.has(c.id))
+      .map((c) => ({
+        id: c.id,
+        name: c.name,
+        color: c.color,
+        spentRupees: Number(spendByCatId.get(c.id) || 0n) / 100,
+      }))
+      .sort((a, b) => b.spentRupees - a.spentRupees);
+  }, [categories, monthTransactions]);
+
+  const handleOpenCreate = () => {
+    setEditingTx(null);
+    setDrawerPrefill(null);
+    setDrawerOpen(true);
   };
 
-  const donutData =
-    reportData?.categories?.map((cat: any) => ({
-      name: cat.name,
-      value: Number(cat.amountNumeric),
-      color: cat.color,
-    })) || [];
+  const handleOpenEdit = (tx: StoredTransaction) => {
+    setDrawerPrefill(null);
+    setEditingTx({
+      id: tx.id,
+      accountId: tx.accountId,
+      categoryId: tx.categoryId,
+      date: tx.date,
+      type: tx.type,
+      amount: tx.amount,
+      person: tx.person,
+      note: tx.note,
+      source: tx.source,
+    });
+    setDrawerOpen(true);
+  };
+
+  const handleDeleteTx = async (tx: StoredTransaction) => {
+    const { localStore } = await import("@/lib/local-store");
+    localStore.deleteTransaction(tx.id);
+    setAllTransactions((prev) => prev.filter((item) => item.id !== tx.id));
+    setDeletedBackup(tx);
+
+    if (undoTimerRef.current) clearTimeout(undoTimerRef.current);
+    undoTimerRef.current = setTimeout(() => {
+      setDeletedBackup(null);
+    }, 6000);
+
+    loadDashboardData();
+  };
+
+  const handleUndoDelete = async () => {
+    if (!deletedBackup) return;
+    if (undoTimerRef.current) clearTimeout(undoTimerRef.current);
+    const { localStore } = await import("@/lib/local-store");
+    localStore.addTransaction({
+      accountId: deletedBackup.accountId,
+      categoryId: deletedBackup.categoryId,
+      date: deletedBackup.date,
+      type: deletedBackup.type,
+      amount: deletedBackup.amount,
+      person: deletedBackup.person,
+      note: deletedBackup.note,
+      source: deletedBackup.source,
+    });
+    setDeletedBackup(null);
+    loadDashboardData();
+  };
+
+  const handleSettlePerson = (item: any) => {
+    const isTheyOwe =
+      item.direction === "they_owe_me" || item.status === "you_are_owed";
+    const numAmount = (item.formattedAmount || "").replace(/[^0-9.]/g, "");
+    setEditingTx(null);
+    setDrawerPrefill({
+      type: isTheyOwe ? "repayment_received" : "repayment_made",
+      person: item.person,
+      amount: numAmount || undefined,
+      note: `Settlement with ${item.person}`,
+    });
+    setDrawerOpen(true);
+  };
+
+  const handleExportExcel = async () => {
+    const { localStore } = await import("@/lib/local-store");
+    localStore.exportToExcel();
+  };
+
+  const activeCategoryObj = categories.find((c) => c.id === selectedCategoryId);
 
   return (
     <AppNav
-      onOpenQuickAdd={() => {
-        setQuickAddPrefill(null);
-        setQuickAddOpen(true);
-      }}
+      selectedMonth={selectedMonth}
+      onMonthChange={setSelectedMonth}
+      searchQuery={searchQuery}
+      onSearchChange={setSearchQuery}
+      onOpenQuickAdd={handleOpenCreate}
       onDataChanged={loadDashboardData}
     >
-      <div className="container max-w-5xl py-6 sm:py-8 space-y-8">
-        {/* Top Header */}
-        <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
-          <div>
-            <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight">
-              Financial Overview
-            </h1>
-            <p className="text-xs sm:text-sm text-muted-foreground mt-0.5">
-              Live balances, monthly budget performance, and people ledger.
-            </p>
-          </div>
-          <Button
-            onClick={() => {
-              setQuickAddPrefill(null);
-              setQuickAddOpen(true);
-            }}
-            size="default"
-            className="rounded-2xl shadow-lg"
-          >
-            <Plus className="w-4 h-4 mr-1.5" />
-            Quick Add
-          </Button>
-        </div>
-
-        {/* Hero Balance Card */}
-        {isLoading ? (
-          <Skeleton className="h-44 w-full rounded-3xl" />
-        ) : (
-          <Card className="p-6 sm:p-8 relative overflow-hidden">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-6">
-              <div>
-                <span className="text-xs uppercase font-bold tracking-wider text-muted-foreground">
-                  Total Net Balance
-                </span>
-                <p className="text-3xl sm:text-5xl font-extrabold mt-1 text-foreground">
-                  {formatINR(totalBalancePaise, true)}
-                </p>
-                <p className="text-xs text-muted-foreground mt-1">
-                  Sum of all cash, bank accounts, and UPI balances.
-                </p>
-              </div>
-
-              {/* Per-Account Breakdown Chips */}
-              <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5 sm:max-w-md w-full">
-                {accounts.map((acc) => (
-                  <div
-                    key={acc.id}
-                    className="p-3 rounded-2xl bg-white/40 dark:bg-[#161824]/60 border border-border/50 flex flex-col justify-between"
-                  >
-                    <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
-                      {getAccountIcon(acc.type)}
-                      <span className="truncate font-medium">{acc.name}</span>
-                    </div>
-                    <span className="text-sm font-bold mt-1 text-foreground">
-                      {formatINR(acc.balancePaise || "0", true)}
-                    </span>
-                  </div>
-                ))}
-              </div>
-            </div>
-          </Card>
-        )}
-
-        {/* This Month Performance Summary */}
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-          <Card className="p-5 border-l-4 border-l-semantic-expense">
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
-                Spent This Month
-              </span>
-              <div className="w-7 h-7 rounded-xl bg-semantic-expense/15 text-semantic-expense flex items-center justify-center">
-                <ArrowDownLeft className="w-4 h-4" />
-              </div>
-            </div>
-            <p className="text-2xl font-extrabold mt-2 text-semantic-expense">
-              {reportData?.totals?.expenseFormatted || "₹0.00"}
-            </p>
-            {reportData?.totals?.expenseChangePercentage !== null &&
-              reportData?.totals?.expenseChangePercentage !== undefined && (
-                <div className="flex items-center gap-1 text-[11px] font-semibold text-muted-foreground mt-1">
-                  {reportData.totals.expenseChangePercentage > 0 ? (
-                    <>
-                      <TrendingUp className="w-3.5 h-3.5 text-rose-500" />
-                      <span className="text-rose-500">
-                        +{reportData.totals.expenseChangePercentage}%
-                      </span>
-                    </>
-                  ) : (
-                    <>
-                      <TrendingDown className="w-3.5 h-3.5 text-emerald-500" />
-                      <span className="text-emerald-500">
-                        {reportData.totals.expenseChangePercentage}%
-                      </span>
-                    </>
-                  )}
-                  <span>vs last month</span>
-                </div>
-              )}
-          </Card>
-
-          <Card className="p-5 border-l-4 border-l-semantic-income">
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
-                Income This Month
-              </span>
-              <div className="w-7 h-7 rounded-xl bg-semantic-income/15 text-semantic-income flex items-center justify-center">
-                <ArrowUpRight className="w-4 h-4" />
-              </div>
-            </div>
-            <p className="text-2xl font-extrabold mt-2 text-semantic-income">
-              {reportData?.totals?.incomeFormatted || "₹0.00"}
-            </p>
-            <p className="text-[11px] text-muted-foreground mt-1">
-              Salary, refunds &amp; incoming deposits
-            </p>
-          </Card>
-
-          <Card className="p-5 border-l-4 border-l-primary">
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
-                Net Monthly Savings
-              </span>
-              <div className="w-7 h-7 rounded-xl bg-primary/15 text-primary flex items-center justify-center">
-                <Sparkles className="w-4 h-4" />
-              </div>
-            </div>
-            <p className="text-2xl font-extrabold mt-2 text-foreground">
-              {reportData?.totals?.netSavingsFormatted || "₹0.00"}
-            </p>
-            <p className="text-[11px] text-muted-foreground mt-1">
-              Income minus monthly spending
-            </p>
-          </Card>
-        </div>
-
-        {/* Charts Row: Category Donut & Daily Spending Bar */}
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-          {/* Category Donut Chart */}
-          <Card className="p-6">
-            <div className="flex items-center justify-between pb-4">
-              <div>
-                <h3 className="text-base font-bold text-foreground">
-                  Spending by Category
-                </h3>
-                <p className="text-xs text-muted-foreground">
-                  Current month distribution
-                </p>
-              </div>
-              <Link
-                href="/reports"
-                className="text-xs font-semibold text-primary hover:underline flex items-center"
-              >
-                Full Report <ChevronRight className="w-3.5 h-3.5 ml-0.5" />
-              </Link>
-            </div>
-
-            {donutData.length === 0 ? (
-              <div className="h-56 flex flex-col items-center justify-center text-center p-4">
-                <PieChartIcon className="w-10 h-10 text-muted-foreground/40 mb-2" />
-                <p className="text-xs text-muted-foreground">
-                  No expense records found for this month yet.
-                </p>
+      <div className="container max-w-6xl py-7 sm:py-10">
+        {/* Asymmetric 2-Column Workspace */}
+        <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_340px] xl:grid-cols-[minmax(0,1fr)_370px] gap-8 items-start">
+          {/* LEFT COLUMN: Unboxed Hero Summary, Daily Spend Rhythm, Tabs & Date-Grouped Ledger */}
+          <div className="space-y-8 min-w-0">
+            {/* Unboxed Editorial Hero Summary */}
+            {isLoading ? (
+              <div className="space-y-4">
+                <Skeleton className="h-4 w-44" />
+                <Skeleton className="h-14 w-72" />
+                <Skeleton className="h-8 w-full max-w-md" />
               </div>
             ) : (
-              <ChartWrapper height={230}>
-                {(colors) => (
-                  <PieChart>
-                    <Pie
-                      data={donutData}
-                      dataKey="value"
-                      nameKey="name"
-                      cx="50%"
-                      cy="50%"
-                      innerRadius={55}
-                      outerRadius={85}
-                      paddingAngle={3}
-                    >
-                      {donutData.map((entry: any, index: number) => (
-                        <Cell
-                          key={`cell-${index}`}
-                          fill={entry.color || colors.categories[index % colors.categories.length]}
-                        />
-                      ))}
-                    </Pie>
-                    <Tooltip
-                      contentStyle={{
-                        backgroundColor: colors.tooltipBg,
-                        borderColor: colors.tooltipBorder,
-                        borderRadius: "16px",
-                        color: colors.isDark ? "#fff" : "#111",
-                      }}
-                      formatter={(val: number) => [`₹${val.toFixed(2)}`, "Spent"]}
-                    />
-                  </PieChart>
-                )}
-              </ChartWrapper>
-            )}
-          </Card>
+              <section aria-label="Monthly balance overview" className="space-y-5">
+                <div className="space-y-1">
+                  <p className="text-[11px] uppercase tracking-[0.14em] font-semibold text-muted-foreground">
+                    Remaining Balance &middot;{" "}
+                    <span className="tabular-mono">{selectedMonth}</span>
+                  </p>
+                  <div className="flex flex-wrap items-baseline justify-between gap-x-8 gap-y-3">
+                    <h1 className="font-serif text-5xl sm:text-6xl tracking-tight text-foreground leading-none tabular-mono">
+                      {formatINR(totalBalancePaise, true)}
+                    </h1>
 
-          {/* Daily Spending Bar Chart */}
-          <Card className="p-6">
-            <div className="flex items-center justify-between pb-4">
-              <div>
-                <h3 className="text-base font-bold text-foreground">
-                  Daily Spending Trend
-                </h3>
-                <p className="text-xs text-muted-foreground">
-                  Day-by-day expense timeline
-                </p>
-              </div>
-            </div>
-
-            {reportData?.dailyBreakdown ? (
-              <ChartWrapper height={230}>
-                {(colors) => (
-                  <BarChart data={reportData.dailyBreakdown}>
-                    <XAxis
-                      dataKey="day"
-                      stroke={colors.textColor}
-                      fontSize={11}
-                      tickLine={false}
-                      axisLine={false}
-                    />
-                    <YAxis
-                      stroke={colors.textColor}
-                      fontSize={11}
-                      tickLine={false}
-                      axisLine={false}
-                      tickFormatter={(v) => `₹${v}`}
-                    />
-                    <Tooltip
-                      contentStyle={{
-                        backgroundColor: colors.tooltipBg,
-                        borderColor: colors.tooltipBorder,
-                        borderRadius: "16px",
-                        color: colors.isDark ? "#fff" : "#111",
-                      }}
-                      formatter={(v: number) => [`₹${v.toFixed(2)}`, "Expense"]}
-                    />
-                    <Bar
-                      dataKey="expense"
-                      fill={colors.expense}
-                      radius={[4, 4, 0, 0]}
-                    />
-                  </BarChart>
-                )}
-              </ChartWrapper>
-            ) : (
-              <div className="h-56 flex items-center justify-center">
-                <Skeleton className="h-44 w-full" />
-              </div>
-            )}
-          </Card>
-        </div>
-
-        {/* Who Owes Whom (People Ledger) Card */}
-        <Card className="p-6 space-y-4">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-border/40">
-            <div className="flex items-center gap-3">
-              <div className="w-10 h-10 rounded-2xl bg-amber-500/15 text-amber-500 flex items-center justify-center font-bold shrink-0">
-                <HandCoins className="w-5 h-5" />
-              </div>
-              <div>
-                <h3 className="text-base font-bold text-foreground">
-                  Who Owes Whom (People Ledger)
-                </h3>
-                <p className="text-xs text-muted-foreground">
-                  Track money lent, borrowed, and balances with friends
-                </p>
-              </div>
-            </div>
-
-            <div className="flex items-center gap-2">
-              <Badge
-                variant={
-                  ledgerData?.ledger?.some(
-                    (l: any) => l.direction === "they_owe_me" || l.status === "you_are_owed"
-                  )
-                    ? "income"
-                    : "outline"
-                }
-                className="text-xs px-3 py-1 font-bold"
-              >
-                Net: {ledgerData?.summary?.net || ledgerData?.summary?.netBalanceFormatted || "₹0.00"}
-              </Badge>
-            </div>
-          </div>
-
-          {ledgerData.ledger.length === 0 ? (
-            <div className="p-8 text-center text-xs text-muted-foreground bg-black/5 dark:bg-card/40 rounded-2xl space-y-1.5">
-              <p className="font-semibold text-foreground/80">No active debts or lent money logged.</p>
-              <p className="text-[11px]">When you split expenses or lend money to friends, their balances will appear here.</p>
-            </div>
-          ) : (
-            <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3.5">
-              {ledgerData.ledger.slice(0, 6).map((item: any) => {
-                const isTheyOwe = item.direction === "they_owe_me" || item.status === "you_are_owed";
-                const isIOwe = item.direction === "i_owe_them" || item.status === "you_owe";
-                const isSettled = !isTheyOwe && !isIOwe;
-
-                return (
-                  <div
-                    key={item.person}
-                    className="p-4 rounded-2xl bg-white/60 dark:bg-[#161824]/70 border border-border/60 hover:border-border transition-all flex items-center justify-between group shadow-sm hover:shadow"
-                  >
-                    <div className="flex items-center gap-3 min-w-0">
-                      <div
-                        className={cn(
-                          "w-9 h-9 rounded-2xl flex items-center justify-center font-extrabold text-sm shrink-0 shadow-sm",
-                          isTheyOwe
-                            ? "bg-emerald-500/15 text-emerald-600 dark:text-emerald-400"
-                            : isIOwe
-                            ? "bg-rose-500/15 text-rose-600 dark:text-rose-400"
-                            : "bg-muted text-muted-foreground"
-                        )}
-                      >
-                        {item.person[0]?.toUpperCase() || "P"}
+                    {/* Inline Total Spent & Income figures */}
+                    <div className="flex items-center gap-6 sm:gap-8">
+                      <div>
+                        <span className="text-[11px] uppercase tracking-wider text-muted-foreground block">
+                          Total Spent
+                        </span>
+                        <span className="text-lg sm:text-xl font-semibold tabular-mono text-status-overspend">
+                          {monthlyReport?.totalExpenseFormatted || "₹0.00"}
+                        </span>
                       </div>
-
-                      <div className="min-w-0">
-                        <p className="text-sm font-bold truncate text-foreground">
-                          {item.person}
-                        </p>
-                        <span
-                          className={cn(
-                            "inline-flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider mt-0.5",
-                            isTheyOwe
-                              ? "text-emerald-600 dark:text-emerald-400"
-                              : isIOwe
-                              ? "text-rose-600 dark:text-rose-400"
-                              : "text-muted-foreground"
-                          )}
-                        >
-                          <span
-                            className={cn(
-                              "w-1.5 h-1.5 rounded-full",
-                              isTheyOwe
-                                ? "bg-emerald-500"
-                                : isIOwe
-                                ? "bg-rose-500"
-                                : "bg-muted-foreground"
-                            )}
-                          />
-                          {isTheyOwe ? "Owes You" : isIOwe ? "You Owe" : "Settled"}
+                      <div className="h-8 w-px bg-black/10 dark:bg-white/10" />
+                      <div>
+                        <span className="text-[11px] uppercase tracking-wider text-muted-foreground block">
+                          Income
+                        </span>
+                        <span className="text-lg sm:text-xl font-semibold tabular-mono text-status-safe">
+                          {monthlyReport?.totalIncomeFormatted || "₹0.00"}
                         </span>
                       </div>
                     </div>
+                  </div>
+                </div>
 
-                    <div className="flex flex-col items-end gap-1 shrink-0 ml-2">
-                      <p
-                        className={cn(
-                          "text-sm sm:text-base font-extrabold tracking-tight",
-                          isTheyOwe
-                            ? "text-emerald-600 dark:text-emerald-400"
-                            : isIOwe
-                            ? "text-rose-600 dark:text-rose-400"
-                            : "text-muted-foreground"
-                        )}
+                {/* Account Balances Strip */}
+                {accounts.length > 0 && (
+                  <div className="flex flex-wrap items-center gap-2 pt-1">
+                    {accounts.map((acc) => (
+                      <div
+                        key={acc.id}
+                        className="inline-flex items-center gap-2 px-3 py-1.5 rounded-2xl vellum-pill text-xs"
                       >
-                        {item.formattedAmount || item.netBalanceFormatted || "₹0.00"}
-                      </p>
-
-                      {!isSettled && (
-                        <button
-                          type="button"
-                          onClick={() => handleSettlePerson(item)}
-                          className="text-[10px] font-bold text-primary hover:underline transition-all opacity-85 group-hover:opacity-100"
-                        >
-                          {isTheyOwe ? "Record Repayment →" : "Record Payment →"}
-                        </button>
-                      )}
-                    </div>
+                        <span className="text-muted-foreground">{acc.name}</span>
+                        <span className="font-semibold tabular-mono text-foreground">
+                          {formatINR(acc.balancePaise || "0", true)}
+                        </span>
+                      </div>
+                    ))}
                   </div>
-                );
-              })}
-            </div>
-          )}
-        </Card>
+                )}
+              </section>
+            )}
 
-        {/* Recent Transactions List */}
-        <Card className="p-6">
-          <div className="flex items-center justify-between pb-4">
-            <div>
-              <h3 className="text-base font-bold text-foreground">
-                Recent Transactions
-              </h3>
-              <p className="text-xs text-muted-foreground">
-                Last recorded activity
-              </p>
-            </div>
-            <Link
-              href="/transactions"
-              className="text-xs font-semibold text-primary hover:underline flex items-center"
-            >
-              View All <ChevronRight className="w-3.5 h-3.5 ml-0.5" />
-            </Link>
-          </div>
+            {/* Minimalist Daily Spend Rhythm Chart */}
+            <DailySpendChart
+              month={selectedMonth}
+              dailySpend={monthlyReport?.dailySpend || []}
+            />
 
-          {recentTransactions.length === 0 ? (
-            <div className="p-8 text-center space-y-2">
-              <p className="text-xs text-muted-foreground">
-                No recent transactions recorded.
-              </p>
-              <Button
-                size="sm"
-                variant="outline"
-                onClick={() => setQuickAddOpen(true)}
-              >
-                Log your first transaction
-              </Button>
-            </div>
-          ) : (
-            <div className="space-y-2.5">
-              {recentTransactions.map((tx) => (
-                <div
-                  key={tx.id}
-                  className="p-3 rounded-2xl bg-white/40 dark:bg-[#161824]/50 border border-border/40 flex items-center justify-between"
+            {/* Filter Tabs & Active Category Indicator */}
+            <section aria-label="Transaction ledger" className="space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <Tabs
+                  value={activeTab}
+                  onValueChange={(v) => setActiveTab(v as FilterTab)}
                 >
-                  <div className="flex items-center gap-3 min-w-0">
-                    <div className="w-8 h-8 rounded-xl bg-black/5 dark:bg-card border border-border/50 flex items-center justify-center shrink-0">
-                      {tx.type === "income" || tx.type === "repayment_received" ? (
-                        <ArrowUpRight className="w-3.5 h-3.5 text-semantic-income" />
-                      ) : (
-                        <ArrowDownLeft className="w-3.5 h-3.5 text-semantic-expense" />
-                      )}
-                    </div>
-                    <div className="min-w-0">
-                      <p className="text-xs font-bold truncate text-foreground">
-                        {tx.person
-                          ? `${tx.person} (${tx.type})`
-                          : tx.categoryName || "General"}
-                      </p>
-                      <span className="text-[10px] text-muted-foreground">
-                        {new Date(tx.date).toLocaleDateString("en-IN", {
-                          day: "numeric",
-                          month: "short",
-                        })}
-                      </span>
-                    </div>
-                  </div>
+                  <TabsList>
+                    <TabsTrigger value="all">All</TabsTrigger>
+                    <TabsTrigger value="expense">Expenses</TabsTrigger>
+                    <TabsTrigger value="income">Income</TabsTrigger>
+                  </TabsList>
+                </Tabs>
 
-                  <span
-                    className={cn(
-                      "text-xs font-extrabold",
-                      ["income", "repayment_received"].includes(tx.type)
-                        ? "text-semantic-income"
-                        : "text-semantic-expense"
-                    )}
-                  >
-                    {["income", "repayment_received"].includes(tx.type) ? "+" : "-"}
-                    {formatINR(tx.amount)}
+                <div className="flex items-center gap-2">
+                  {activeCategoryObj && (
+                    <motion.button
+                      type="button"
+                      initial={{ opacity: 0, scale: 0.94 }}
+                      animate={{ opacity: 1, scale: 1 }}
+                      whileTap={{ scale: 0.96 }}
+                      onClick={() => setSelectedCategoryId(null)}
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl vellum-pill text-xs font-medium text-foreground"
+                    >
+                      <span
+                        className="w-2 h-2 rounded-full"
+                        style={{ backgroundColor: activeCategoryObj.color }}
+                      />
+                      <span>{activeCategoryObj.name}</span>
+                      <X className="w-3 h-3 text-muted-foreground" />
+                    </motion.button>
+                  )}
+                  <span className="text-xs tabular-mono text-muted-foreground">
+                    {filteredTransactions.length}{" "}
+                    {filteredTransactions.length === 1 ? "entry" : "entries"}
                   </span>
                 </div>
-              ))}
-            </div>
-          )}
-        </Card>
+              </div>
+
+              {/* Date-Grouped Transaction Ledger */}
+              {isLoading ? (
+                <div className="space-y-3">
+                  <Skeleton className="h-16 w-full" />
+                  <Skeleton className="h-16 w-full" />
+                  <Skeleton className="h-16 w-full" />
+                </div>
+              ) : groupedTransactions.length === 0 ? (
+                <div className="vellum-surface rounded-3xl p-10 text-center space-y-3">
+                  <h3 className="font-serif text-2xl text-foreground">
+                    Quiet ledger for this view
+                  </h3>
+                  <p className="text-xs text-muted-foreground max-w-sm mx-auto">
+                    No entries match your active filters for{" "}
+                    <span className="tabular-mono">{selectedMonth}</span>. Log an
+                    entry to start tracking your spend rhythm.
+                  </p>
+                  <div className="pt-1">
+                    <Button size="sm" onClick={handleOpenCreate}>
+                      Log First Entry
+                    </Button>
+                  </div>
+                </div>
+              ) : (
+                <div className="space-y-6">
+                  {groupedTransactions.map((group) => (
+                    <div key={group.label} className="space-y-2.5">
+                      <h3 className="text-[11px] font-semibold uppercase tracking-[0.12em] text-muted-foreground tabular-mono px-1">
+                        {group.label}
+                      </h3>
+
+                      <div className="vellum-surface rounded-3xl divide-y divide-black/[0.05] dark:divide-white/[0.06] overflow-hidden">
+                        <AnimatePresence mode="popLayout" initial={false}>
+                          {group.items.map((tx) => {
+                            const isOutflow = [
+                              "expense",
+                              "lent",
+                              "repayment_made",
+                            ].includes(tx.type);
+                            const isPeople = [
+                              "lent",
+                              "borrowed",
+                              "repayment_received",
+                              "repayment_made",
+                            ].includes(tx.type);
+
+                            return (
+                              <motion.div
+                                key={tx.id}
+                                layout
+                                initial={{ opacity: 0, y: 10 }}
+                                animate={{ opacity: 1, y: 0 }}
+                                exit={{ opacity: 0, x: -16, height: 0 }}
+                                transition={{
+                                  type: "spring",
+                                  stiffness: 380,
+                                  damping: 32,
+                                }}
+                                className="group flex items-center justify-between gap-3 px-4 sm:px-5 py-3.5 hover:bg-black/[0.02] dark:hover:bg-white/[0.03] transition-colors"
+                              >
+                                <div className="flex items-center gap-3.5 min-w-0">
+                                  <div className="w-9 h-9 rounded-2xl vellum-pill flex items-center justify-center shrink-0">
+                                    {isPeople ? (
+                                      <HandCoins className="w-4 h-4 text-status-warning" />
+                                    ) : isOutflow ? (
+                                      <ArrowDownLeft className="w-4 h-4 text-status-overspend" />
+                                    ) : (
+                                      <ArrowUpRight className="w-4 h-4 text-status-safe" />
+                                    )}
+                                  </div>
+
+                                  <div className="min-w-0">
+                                    <div className="flex items-center gap-2">
+                                      <span className="text-sm font-medium text-foreground truncate">
+                                        {tx.note ||
+                                          (tx.person
+                                            ? `${tx.person} (${tx.type.replace(
+                                                "_",
+                                                " "
+                                              )})`
+                                            : tx.categoryName || "Entry")}
+                                      </span>
+                                    </div>
+                                    <div className="flex items-center gap-2 text-[11px] text-muted-foreground mt-0.5">
+                                      <span className="inline-flex items-center gap-1.5">
+                                        <span
+                                          className="w-1.5 h-1.5 rounded-full"
+                                          style={{
+                                            backgroundColor:
+                                              tx.categoryColor || "#6B6A64",
+                                          }}
+                                        />
+                                        <span>
+                                          {tx.person
+                                            ? tx.person
+                                            : tx.categoryName || "General"}
+                                        </span>
+                                      </span>
+                                      <span>&middot;</span>
+                                      <span className="truncate">
+                                        {tx.accountName || "Account"}
+                                      </span>
+                                    </div>
+                                  </div>
+                                </div>
+
+                                <div className="flex items-center gap-2.5 shrink-0">
+                                  {/* Hover-revealed Edit/Delete actions */}
+                                  <div className="flex items-center gap-1 opacity-100 sm:opacity-0 sm:group-hover:opacity-100 focus-within:opacity-100 transition-opacity">
+                                    <motion.button
+                                      type="button"
+                                      whileTap={{ scale: 0.94 }}
+                                      onClick={() => handleOpenEdit(tx)}
+                                      aria-label="Edit entry"
+                                      title="Edit entry"
+                                      className="p-1.5 rounded-xl vellum-pill text-muted-foreground hover:text-foreground"
+                                    >
+                                      <Edit2 className="w-3.5 h-3.5" />
+                                    </motion.button>
+                                    <motion.button
+                                      type="button"
+                                      whileTap={{ scale: 0.94 }}
+                                      onClick={() => handleDeleteTx(tx)}
+                                      aria-label="Delete entry"
+                                      title="Delete entry"
+                                      className="p-1.5 rounded-xl vellum-pill text-muted-foreground hover:text-status-overspend"
+                                    >
+                                      <Trash2 className="w-3.5 h-3.5" />
+                                    </motion.button>
+                                  </div>
+
+                                  <div className="text-right min-w-[84px]">
+                                    <span
+                                      className={cn(
+                                        "text-sm font-semibold tabular-mono",
+                                        isOutflow
+                                          ? "text-foreground"
+                                          : "text-status-safe"
+                                      )}
+                                    >
+                                      {isOutflow ? "-" : "+"}
+                                      {formatINR(tx.amount)}
+                                    </span>
+                                  </div>
+                                </div>
+                              </motion.div>
+                            );
+                          })}
+                        </AnimatePresence>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </section>
+          </div>
+
+          {/* RIGHT COLUMN (Sticky Rail): Category Budgets, People Balances & Ledger Note */}
+          <CategoryBudgetsRail
+            categories={categoryBudgetRows}
+            selectedCategoryId={selectedCategoryId}
+            onSelectCategory={setSelectedCategoryId}
+            peopleLedger={peopleLedger}
+            onSettlePerson={handleSettlePerson}
+            linkedExcelName={linkedExcelName}
+            onExportExcel={handleExportExcel}
+          />
+        </div>
       </div>
 
+      {/* Slide-Over Drawer for Creating / Editing Entries */}
       <QuickAddSheet
-        open={quickAddOpen}
-        onOpenChange={setQuickAddOpen}
-        prefill={quickAddPrefill}
+        open={drawerOpen}
+        onOpenChange={(val) => {
+          setDrawerOpen(val);
+          if (!val) setEditingTx(null);
+        }}
+        prefill={drawerPrefill}
+        editingTransaction={editingTx}
         accounts={accounts}
         categories={categories}
         onTransactionCreated={() => loadDashboardData()}
+        onTransactionUpdated={() => loadDashboardData()}
+      />
+
+      {/* Undo Delete Toast */}
+      <UndoToast
+        visible={Boolean(deletedBackup)}
+        message="Entry removed from ledger"
+        onUndo={handleUndoDelete}
+        onDismiss={() => setDeletedBackup(null)}
       />
     </AppNav>
   );

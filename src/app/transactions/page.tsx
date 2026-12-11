@@ -1,80 +1,56 @@
 "use client";
 
 import * as React from "react";
-import {
-  formatINR,
-  type TransactionType,
-} from "@/lib/finance";
-import { Card } from "@/components/ui/card";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
+import { AnimatePresence, motion } from "framer-motion";
+import { formatINR, type TransactionType } from "@/lib/finance";
 import { Select } from "@/components/ui/select";
 import { Badge } from "@/components/ui/badge";
-import { Sheet } from "@/components/ui/sheet";
+import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { AppNav } from "@/components/app-nav";
-import { QuickAddSheet } from "@/components/quick-add-sheet";
+import {
+  QuickAddSheet,
+  type EditableTransaction,
+} from "@/components/quick-add-sheet";
+import { UndoToast } from "@/components/undo-toast";
 import {
   ArrowDownLeft,
   ArrowUpRight,
   HandCoins,
-  Receipt,
-  Search,
-  Filter,
   Trash2,
   Edit2,
   Calendar,
-  AlertCircle,
-  Plus,
 } from "lucide-react";
+import type { StoredTransaction } from "@/lib/local-store";
 import { cn } from "@/lib/utils";
 
-interface TransactionItem {
-  id: string;
-  accountId: string;
-  categoryId?: string | null;
-  date: string;
-  type: TransactionType;
-  amount: string;
-  person?: string | null;
-  note?: string | null;
-  source: string;
-  categoryName?: string | null;
-  categoryIcon?: string | null;
-  categoryColor?: string | null;
-  accountName?: string | null;
-}
-
 export default function TransactionsPage() {
-  const [transactions, setTransactions] = React.useState<TransactionItem[]>([]);
+  const [transactions, setTransactions] = React.useState<StoredTransaction[]>(
+    []
+  );
   const [accounts, setAccounts] = React.useState<any[]>([]);
   const [categories, setCategories] = React.useState<any[]>([]);
   const [isLoading, setIsLoading] = React.useState(true);
 
   // Filters
   const [selectedMonth, setSelectedMonth] = React.useState(
-    new Date().toISOString().slice(0, 7) // YYYY-MM
+    new Date().toISOString().slice(0, 7)
   );
   const [selectedType, setSelectedType] = React.useState<string>("all");
   const [selectedCategory, setSelectedCategory] = React.useState<string>("all");
   const [selectedAccount, setSelectedAccount] = React.useState<string>("all");
   const [searchQuery, setSearchQuery] = React.useState<string>("");
 
-  // Edit Sheet State
-  const [editingTx, setEditingTx] = React.useState<TransactionItem | null>(null);
-  const [editAmount, setEditAmount] = React.useState("");
-  const [editDate, setEditDate] = React.useState("");
-  const [editType, setEditType] = React.useState<TransactionType>("expense");
-  const [editAccountId, setEditAccountId] = React.useState("");
-  const [editCategoryId, setEditCategoryId] = React.useState("");
-  const [editPerson, setEditPerson] = React.useState("");
-  const [editNote, setEditNote] = React.useState("");
-  const [isUpdating, setIsUpdating] = React.useState(false);
+  // Drawer & Undo state
+  const [drawerOpen, setDrawerOpen] = React.useState(false);
+  const [editingTx, setEditingTx] = React.useState<EditableTransaction | null>(
+    null
+  );
+  const [deletedBackup, setDeletedBackup] =
+    React.useState<StoredTransaction | null>(null);
+  const undoTimerRef = React.useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  // Quick Add Sheet
-  const [quickAddOpen, setQuickAddOpen] = React.useState(false);
-
-  // Fetch initial data
   const loadData = React.useCallback(async () => {
     try {
       setIsLoading(true);
@@ -84,7 +60,7 @@ export default function TransactionsPage() {
         ? allTxs.filter((t) => t.date.startsWith(selectedMonth))
         : allTxs;
 
-      setTransactions(filtered as any);
+      setTransactions(filtered);
       setAccounts(localStore.getAccounts());
       setCategories(localStore.getCategories());
     } catch (err) {
@@ -98,61 +74,64 @@ export default function TransactionsPage() {
     loadData();
   }, [loadData]);
 
-  // Handle Edit Click
-  const handleStartEdit = (tx: TransactionItem) => {
-    setEditingTx(tx);
-    setEditAmount(tx.amount);
-    setEditDate(new Date(tx.date).toISOString().split("T")[0]);
-    setEditType(tx.type);
-    setEditAccountId(tx.accountId);
-    setEditCategoryId(tx.categoryId || "");
-    setEditPerson(tx.person || "");
-    setEditNote(tx.note || "");
+  const handleStartEdit = (tx: StoredTransaction) => {
+    setEditingTx({
+      id: tx.id,
+      accountId: tx.accountId,
+      categoryId: tx.categoryId,
+      date: tx.date,
+      type: tx.type,
+      amount: tx.amount,
+      person: tx.person,
+      note: tx.note,
+      source: tx.source,
+    });
+    setDrawerOpen(true);
   };
 
-  // Submit Edit
-  const handleSaveEdit = async () => {
-    if (!editingTx) return;
-    try {
-      setIsUpdating(true);
-      const { localStore } = await import("@/lib/local-store");
-      const payload: Record<string, any> = {
-        amount: editAmount,
-        date: new Date(editDate).toISOString(),
-        type: editType,
-        accountId: editAccountId,
-        categoryId: ["expense", "income"].includes(editType) ? editCategoryId : null,
-        person: ["expense", "income"].includes(editType) ? null : editPerson,
-        note: editNote,
-      };
-
-      const updated = localStore.updateTransaction(editingTx.id, payload);
-      if (updated) {
-        setTransactions((prev) =>
-          prev.map((t) => (t.id === editingTx.id ? { ...t, ...updated } : t))
-        );
-      }
-      setEditingTx(null);
-    } catch (err: any) {
-      alert(err.message || "Update failed");
-    } finally {
-      setIsUpdating(false);
-    }
-  };
-
-  // Delete Transaction
-  const handleDeleteTx = async (id: string) => {
-    if (!confirm("Are you sure you want to delete this transaction?")) return;
+  const handleDeleteTx = async (tx: StoredTransaction) => {
     const { localStore } = await import("@/lib/local-store");
-    localStore.deleteTransaction(id);
-    setTransactions((prev) => prev.filter((t) => t.id !== id));
+    localStore.deleteTransaction(tx.id);
+    setTransactions((prev) => prev.filter((t) => t.id !== tx.id));
+    setDeletedBackup(tx);
+
+    if (undoTimerRef.current) clearTimeout(undoTimerRef.current);
+    undoTimerRef.current = setTimeout(() => {
+      setDeletedBackup(null);
+    }, 6000);
   };
 
-  // Filtered transactions
+  const handleUndoDelete = async () => {
+    if (!deletedBackup) return;
+    if (undoTimerRef.current) clearTimeout(undoTimerRef.current);
+    const { localStore } = await import("@/lib/local-store");
+    localStore.addTransaction({
+      accountId: deletedBackup.accountId,
+      categoryId: deletedBackup.categoryId,
+      date: deletedBackup.date,
+      type: deletedBackup.type,
+      amount: deletedBackup.amount,
+      person: deletedBackup.person,
+      note: deletedBackup.note,
+      source: deletedBackup.source,
+    });
+    setDeletedBackup(null);
+    loadData();
+  };
+
   const filteredTransactions = transactions.filter((tx) => {
-    if (selectedType !== "all" && tx.type !== selectedType) return false;
-    if (selectedCategory !== "all" && tx.categoryId !== selectedCategory) return false;
-    if (selectedAccount !== "all" && tx.accountId !== selectedAccount) return false;
+    if (selectedType === "expense_group") {
+      if (!["expense", "lent", "repayment_made"].includes(tx.type)) return false;
+    } else if (selectedType === "income_group") {
+      if (!["income", "borrowed", "repayment_received"].includes(tx.type))
+        return false;
+    } else if (selectedType !== "all" && tx.type !== selectedType) {
+      return false;
+    }
+    if (selectedCategory !== "all" && tx.categoryId !== selectedCategory)
+      return false;
+    if (selectedAccount !== "all" && tx.accountId !== selectedAccount)
+      return false;
     if (searchQuery.trim()) {
       const query = searchQuery.toLowerCase();
       const matchNote = tx.note?.toLowerCase().includes(query);
@@ -163,8 +142,7 @@ export default function TransactionsPage() {
     return true;
   });
 
-  // Group by date
-  const groupedByDate: Record<string, TransactionItem[]> = {};
+  const groupedByDate: Record<string, StoredTransaction[]> = {};
   for (const tx of filteredTransactions) {
     const d = new Date(tx.date);
     const today = new Date();
@@ -185,257 +163,251 @@ export default function TransactionsPage() {
       });
     }
 
-    if (!groupedByDate[dateLabel]) {
-      groupedByDate[dateLabel] = [];
-    }
+    if (!groupedByDate[dateLabel]) groupedByDate[dateLabel] = [];
     groupedByDate[dateLabel].push(tx);
   }
 
-  const getTypeIcon = (type: TransactionType) => {
-    switch (type) {
-      case "income":
-      case "repayment_received":
-        return <ArrowUpRight className="w-4 h-4 text-semantic-income" />;
-      case "expense":
-      case "repayment_made":
-        return <ArrowDownLeft className="w-4 h-4 text-semantic-expense" />;
-      case "lent":
-        return <HandCoins className="w-4 h-4 text-semantic-lent" />;
-      case "borrowed":
-        return <Receipt className="w-4 h-4 text-semantic-borrowed" />;
-    }
-  };
-
-  const getTypeAmountColor = (type: TransactionType) => {
-    switch (type) {
-      case "income":
-      case "repayment_received":
-        return "text-semantic-income";
-      case "expense":
-      case "repayment_made":
-        return "text-semantic-expense";
-      case "lent":
-        return "text-semantic-lent";
-      case "borrowed":
-        return "text-semantic-borrowed";
-    }
-  };
-
   return (
-    <AppNav onOpenQuickAdd={() => setQuickAddOpen(true)} onDataChanged={loadData}>
-      <div className="container max-w-4xl py-6 sm:py-8 space-y-6">
-        {/* Header */}
-        <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 pb-2">
+    <AppNav
+      selectedMonth={selectedMonth}
+      onMonthChange={setSelectedMonth}
+      searchQuery={searchQuery}
+      onSearchChange={setSearchQuery}
+      onOpenQuickAdd={() => {
+        setEditingTx(null);
+        setDrawerOpen(true);
+      }}
+      onDataChanged={loadData}
+    >
+      <div className="container max-w-5xl py-7 sm:py-10 space-y-6">
+        <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
           <div>
-            <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight">
-              Passbook &amp; Transactions
-            </h1>
-            <p className="text-xs sm:text-sm text-muted-foreground mt-0.5">
-              Review and manage your complete transaction history.
+            <p className="text-[11px] uppercase tracking-[0.14em] font-semibold text-muted-foreground">
+              Passbook Archive
             </p>
+            <h1 className="font-serif text-4xl text-foreground tracking-tight mt-1">
+              Transactions
+            </h1>
           </div>
-          <Button
-            onClick={() => setQuickAddOpen(true)}
-            size="sm"
-            className="rounded-2xl"
+
+          <Tabs
+            value={
+              selectedType === "expense_group" ||
+              selectedType === "income_group" ||
+              selectedType === "all"
+                ? selectedType
+                : "all"
+            }
+            onValueChange={setSelectedType}
           >
-            <Plus className="w-4 h-4 mr-1.5" />
-            Add Entry
-          </Button>
+            <TabsList>
+              <TabsTrigger value="all">All</TabsTrigger>
+              <TabsTrigger value="expense_group">Expenses</TabsTrigger>
+              <TabsTrigger value="income_group">Income</TabsTrigger>
+            </TabsList>
+          </Tabs>
         </div>
 
-        {/* Filter Bar */}
-        <Card className="p-4 space-y-3">
-          <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
-            {/* Month Picker */}
-            <div>
-              <label className="text-[10px] uppercase font-bold text-muted-foreground block mb-1">
-                Month
-              </label>
-              <Input
-                type="month"
-                value={selectedMonth}
-                onChange={(e) => setSelectedMonth(e.target.value)}
-                className="h-10 text-xs"
-              />
-            </div>
-
-            {/* Type Filter */}
-            <div>
-              <label className="text-[10px] uppercase font-bold text-muted-foreground block mb-1">
-                Type
-              </label>
-              <Select
-                value={selectedType}
-                onChange={(e) => setSelectedType(e.target.value)}
-                className="h-10 text-xs"
-              >
-                <option value="all">All Types</option>
-                <option value="expense">Expense</option>
-                <option value="income">Income</option>
-                <option value="lent">Lent</option>
-                <option value="borrowed">Borrowed</option>
-                <option value="repayment_received">Repaid to Me</option>
-                <option value="repayment_made">Repaid by Me</option>
-              </Select>
-            </div>
-
-            {/* Category Filter */}
-            <div>
-              <label className="text-[10px] uppercase font-bold text-muted-foreground block mb-1">
-                Category
-              </label>
-              <Select
-                value={selectedCategory}
-                onChange={(e) => setSelectedCategory(e.target.value)}
-                className="h-10 text-xs"
-              >
-                <option value="all">All Categories</option>
-                {categories.map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.name}
-                  </option>
-                ))}
-              </Select>
-            </div>
-
-            {/* Account Filter */}
-            <div>
-              <label className="text-[10px] uppercase font-bold text-muted-foreground block mb-1">
-                Account
-              </label>
-              <Select
-                value={selectedAccount}
-                onChange={(e) => setSelectedAccount(e.target.value)}
-                className="h-10 text-xs"
-              >
-                <option value="all">All Accounts</option>
-                {accounts.map((a) => (
-                  <option key={a.id} value={a.id}>
-                    {a.name}
-                  </option>
-                ))}
-              </Select>
-            </div>
+        {/* Granular Filters */}
+        <div className="vellum-surface rounded-3xl p-4 grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <div>
+            <label className="text-[10px] uppercase tracking-wider font-semibold text-muted-foreground block mb-1">
+              Exact Type
+            </label>
+            <Select
+              value={selectedType}
+              onChange={(e) => setSelectedType(e.target.value)}
+              className="h-10 text-xs"
+            >
+              <option value="all">All Types</option>
+              <option value="expense_group">All Outflows</option>
+              <option value="income_group">All Inflows</option>
+              <option value="expense">Expense</option>
+              <option value="income">Income</option>
+              <option value="lent">Lent</option>
+              <option value="borrowed">Borrowed</option>
+              <option value="repayment_received">Repaid to Me</option>
+              <option value="repayment_made">Repaid by Me</option>
+            </Select>
           </div>
 
-          {/* Search Input */}
-          <div className="relative pt-1">
-            <Search className="w-4 h-4 text-muted-foreground absolute left-3.5 top-1/2 -translate-y-1/2" />
-            <Input
-              placeholder="Search by note, person, or category..."
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              className="h-10 pl-9 text-xs"
-            />
+          <div>
+            <label className="text-[10px] uppercase tracking-wider font-semibold text-muted-foreground block mb-1">
+              Category
+            </label>
+            <Select
+              value={selectedCategory}
+              onChange={(e) => setSelectedCategory(e.target.value)}
+              className="h-10 text-xs"
+            >
+              <option value="all">All Categories</option>
+              {categories.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.name}
+                </option>
+              ))}
+            </Select>
           </div>
-        </Card>
 
-        {/* Transaction Grouped List */}
+          <div>
+            <label className="text-[10px] uppercase tracking-wider font-semibold text-muted-foreground block mb-1">
+              Account
+            </label>
+            <Select
+              value={selectedAccount}
+              onChange={(e) => setSelectedAccount(e.target.value)}
+              className="h-10 text-xs"
+            >
+              <option value="all">All Accounts</option>
+              {accounts.map((a) => (
+                <option key={a.id} value={a.id}>
+                  {a.name}
+                </option>
+              ))}
+            </Select>
+          </div>
+        </div>
+
+        {/* Grouped List */}
         {isLoading ? (
           <div className="space-y-4">
             <Skeleton className="h-6 w-32" />
             <Skeleton className="h-20 w-full" />
             <Skeleton className="h-20 w-full" />
-            <Skeleton className="h-20 w-full" />
           </div>
         ) : Object.keys(groupedByDate).length === 0 ? (
-          <Card className="p-12 text-center space-y-3">
-            <div className="w-12 h-12 rounded-2xl bg-muted/40 text-muted-foreground flex items-center justify-center mx-auto">
-              <Calendar className="w-6 h-6" />
+          <div className="vellum-surface rounded-3xl p-12 text-center space-y-3">
+            <div className="w-11 h-11 rounded-2xl vellum-pill text-muted-foreground flex items-center justify-center mx-auto">
+              <Calendar className="w-5 h-5" />
             </div>
-            <h2 className="text-base font-bold">No transactions found</h2>
+            <h2 className="font-serif text-2xl text-foreground">
+              No transactions found
+            </h2>
             <p className="text-xs text-muted-foreground max-w-sm mx-auto">
-              No transactions match your current filters for {selectedMonth}. Log a
-              new transaction or change the filter settings.
+              No entries match your filters for{" "}
+              <span className="tabular-mono">{selectedMonth}</span>.
             </p>
             <Button
-              onClick={() => setQuickAddOpen(true)}
               size="sm"
-              variant="outline"
-              className="mt-2"
+              onClick={() => {
+                setEditingTx(null);
+                setDrawerOpen(true);
+              }}
             >
-              Log an Expense Now
+              Log Entry
             </Button>
-          </Card>
+          </div>
         ) : (
           <div className="space-y-6">
             {Object.entries(groupedByDate).map(([dateLabel, items]) => (
               <div key={dateLabel} className="space-y-2.5">
-                <h2 className="text-xs font-bold tracking-wider uppercase text-muted-foreground px-1">
+                <h2 className="text-[11px] font-semibold tracking-[0.12em] uppercase text-muted-foreground tabular-mono px-1">
                   {dateLabel}
                 </h2>
-                <div className="space-y-2">
-                  {items.map((tx) => (
-                    <Card
-                      key={tx.id}
-                      className="p-4 flex items-center justify-between gap-3 group"
-                    >
-                      <div className="flex items-center gap-3.5 min-w-0">
-                        <div className="w-10 h-10 rounded-2xl bg-black/5 dark:bg-[#151722] border border-border/50 flex items-center justify-center shrink-0">
-                          {getTypeIcon(tx.type)}
-                        </div>
-                        <div className="min-w-0">
-                          <div className="flex items-center gap-2">
-                            <span className="font-bold text-sm truncate text-foreground">
-                              {tx.person
-                                ? `${tx.person} (${tx.type.replace("_", " ")})`
-                                : tx.categoryName || "General"}
-                            </span>
-                            <Badge variant="outline" className="text-[10px] py-0 px-2">
-                              {tx.accountName || "Account"}
-                            </Badge>
+                <div className="vellum-surface rounded-3xl divide-y divide-black/[0.05] dark:divide-white/[0.06] overflow-hidden">
+                  <AnimatePresence mode="popLayout" initial={false}>
+                    {items.map((tx) => {
+                      const isOutflow = [
+                        "expense",
+                        "lent",
+                        "repayment_made",
+                      ].includes(tx.type);
+                      const isPeople = [
+                        "lent",
+                        "borrowed",
+                        "repayment_received",
+                        "repayment_made",
+                      ].includes(tx.type);
+
+                      return (
+                        <motion.div
+                          key={tx.id}
+                          layout
+                          initial={{ opacity: 0, y: 10 }}
+                          animate={{ opacity: 1, y: 0 }}
+                          exit={{ opacity: 0, x: -16, height: 0 }}
+                          transition={{
+                            type: "spring",
+                            stiffness: 380,
+                            damping: 32,
+                          }}
+                          className="group p-4 sm:px-5 flex items-center justify-between gap-3 hover:bg-black/[0.02] dark:hover:bg-white/[0.03] transition-colors"
+                        >
+                          <div className="flex items-center gap-3.5 min-w-0">
+                            <div className="w-10 h-10 rounded-2xl vellum-pill flex items-center justify-center shrink-0">
+                              {isPeople ? (
+                                <HandCoins className="w-4 h-4 text-status-warning" />
+                              ) : isOutflow ? (
+                                <ArrowDownLeft className="w-4 h-4 text-status-overspend" />
+                              ) : (
+                                <ArrowUpRight className="w-4 h-4 text-status-safe" />
+                              )}
+                            </div>
+
+                            <div className="min-w-0">
+                              <div className="flex items-center gap-2 flex-wrap">
+                                <span className="font-medium text-sm truncate text-foreground">
+                                  {tx.person
+                                    ? `${tx.person} (${tx.type.replace("_", " ")})`
+                                    : tx.categoryName || "General"}
+                                </span>
+                                <Badge variant="outline" className="text-[10px] py-0 px-2">
+                                  {tx.accountName || "Account"}
+                                </Badge>
+                              </div>
+                              {tx.note && (
+                                <p className="text-xs text-muted-foreground truncate mt-0.5">
+                                  {tx.note}
+                                </p>
+                              )}
+                            </div>
                           </div>
-                          {tx.note && (
-                            <p className="text-xs text-muted-foreground truncate mt-0.5">
-                              {tx.note}
-                            </p>
-                          )}
-                        </div>
-                      </div>
 
-                      <div className="flex items-center gap-3 shrink-0">
-                        <div className="text-right">
-                          <p
-                            className={cn(
-                              "text-sm sm:text-base font-extrabold",
-                              getTypeAmountColor(tx.type)
-                            )}
-                          >
-                            {["expense", "lent", "repayment_made"].includes(tx.type)
-                              ? "-"
-                              : "+"}
-                            {formatINR(tx.amount)}
-                          </p>
-                          <span className="text-[10px] text-muted-foreground uppercase font-medium">
-                            {tx.source}
-                          </span>
-                        </div>
+                          <div className="flex items-center gap-3 shrink-0">
+                            <div className="flex items-center gap-1 opacity-100 sm:opacity-0 sm:group-hover:opacity-100 focus-within:opacity-100 transition-opacity">
+                              <motion.button
+                                type="button"
+                                whileTap={{ scale: 0.94 }}
+                                onClick={() => handleStartEdit(tx)}
+                                title="Edit"
+                                aria-label="Edit transaction"
+                                className="p-1.5 rounded-xl vellum-pill text-muted-foreground hover:text-foreground"
+                              >
+                                <Edit2 className="w-3.5 h-3.5" />
+                              </motion.button>
+                              <motion.button
+                                type="button"
+                                whileTap={{ scale: 0.94 }}
+                                onClick={() => handleDeleteTx(tx)}
+                                title="Delete"
+                                aria-label="Delete transaction"
+                                className="p-1.5 rounded-xl vellum-pill text-muted-foreground hover:text-status-overspend"
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                              </motion.button>
+                            </div>
 
-                        {/* Edit and Delete Actions */}
-                        <div className="flex items-center gap-1 opacity-80 sm:opacity-0 group-hover:opacity-100 transition-opacity">
-                          <button
-                            type="button"
-                            onClick={() => handleStartEdit(tx)}
-                            title="Edit"
-                            aria-label="Edit transaction"
-                            className="p-1.5 rounded-xl hover:bg-black/5 dark:hover:bg-white/10 text-muted-foreground hover:text-foreground"
-                          >
-                            <Edit2 className="w-3.5 h-3.5" />
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => handleDeleteTx(tx.id)}
-                            title="Delete"
-                            aria-label="Delete transaction"
-                            className="p-1.5 rounded-xl hover:bg-destructive/10 text-muted-foreground hover:text-destructive"
-                          >
-                            <Trash2 className="w-3.5 h-3.5" />
-                          </button>
-                        </div>
-                      </div>
-                    </Card>
-                  ))}
+                            <div className="text-right min-w-[92px]">
+                              <p
+                                className={cn(
+                                  "text-sm sm:text-base font-semibold tabular-mono",
+                                  isOutflow
+                                    ? "text-foreground"
+                                    : "text-status-safe"
+                                )}
+                              >
+                                {isOutflow ? "-" : "+"}
+                                {formatINR(tx.amount)}
+                              </p>
+                              <span className="text-[10px] text-muted-foreground uppercase tabular-mono">
+                                {tx.source}
+                              </span>
+                            </div>
+                          </div>
+                        </motion.div>
+                      );
+                    })}
+                  </AnimatePresence>
                 </div>
               </div>
             ))}
@@ -443,120 +415,25 @@ export default function TransactionsPage() {
         )}
       </div>
 
-      {/* Quick Add Sheet */}
       <QuickAddSheet
-        open={quickAddOpen}
-        onOpenChange={setQuickAddOpen}
+        open={drawerOpen}
+        onOpenChange={(open) => {
+          setDrawerOpen(open);
+          if (!open) setEditingTx(null);
+        }}
+        editingTransaction={editingTx}
         accounts={accounts}
         categories={categories}
-        onTransactionCreated={(newTx) => {
-          setTransactions((prev) => [newTx, ...prev]);
-          loadData();
-        }}
+        onTransactionCreated={() => loadData()}
+        onTransactionUpdated={() => loadData()}
       />
 
-      {/* Edit Transaction Modal / Sheet */}
-      <Sheet
-        open={!!editingTx}
-        onOpenChange={(open) => !open && setEditingTx(null)}
-        title="Edit Transaction"
-        description="Update amount, account, or notes."
-      >
-        {editingTx && (
-          <div className="space-y-4 py-2">
-            <div>
-              <label className="text-xs font-semibold uppercase text-muted-foreground">
-                Amount (₹)
-              </label>
-              <Input
-                type="text"
-                value={editAmount}
-                onChange={(e) => setEditAmount(e.target.value)}
-              />
-            </div>
-
-            <div>
-              <label className="text-xs font-semibold uppercase text-muted-foreground">
-                Date
-              </label>
-              <Input
-                type="date"
-                value={editDate}
-                onChange={(e) => setEditDate(e.target.value)}
-              />
-            </div>
-
-            {["lent", "borrowed", "repayment_received", "repayment_made"].includes(
-              editType
-            ) ? (
-              <div>
-                <label className="text-xs font-semibold uppercase text-muted-foreground">
-                  Person
-                </label>
-                <Input
-                  value={editPerson}
-                  onChange={(e) => setEditPerson(e.target.value)}
-                />
-              </div>
-            ) : (
-              <div>
-                <label className="text-xs font-semibold uppercase text-muted-foreground">
-                  Category
-                </label>
-                <Select
-                  value={editCategoryId}
-                  onChange={(e) => setEditCategoryId(e.target.value)}
-                >
-                  {categories.map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {c.name}
-                    </option>
-                  ))}
-                </Select>
-              </div>
-            )}
-
-            <div>
-              <label className="text-xs font-semibold uppercase text-muted-foreground">
-                Account
-              </label>
-              <Select
-                value={editAccountId}
-                onChange={(e) => setEditAccountId(e.target.value)}
-              >
-                {accounts.map((a) => (
-                  <option key={a.id} value={a.id}>
-                    {a.name}
-                  </option>
-                ))}
-              </Select>
-            </div>
-
-            <div>
-              <label className="text-xs font-semibold uppercase text-muted-foreground">
-                Note
-              </label>
-              <Input
-                value={editNote}
-                onChange={(e) => setEditNote(e.target.value)}
-              />
-            </div>
-
-            <div className="flex justify-end gap-3 pt-3">
-              <Button
-                variant="outline"
-                onClick={() => setEditingTx(null)}
-                disabled={isUpdating}
-              >
-                Cancel
-              </Button>
-              <Button onClick={handleSaveEdit} disabled={isUpdating}>
-                {isUpdating ? "Saving..." : "Save Changes"}
-              </Button>
-            </div>
-          </div>
-        )}
-      </Sheet>
+      <UndoToast
+        visible={Boolean(deletedBackup)}
+        message="Transaction deleted"
+        onUndo={handleUndoDelete}
+        onDismiss={() => setDeletedBackup(null)}
+      />
     </AppNav>
   );
 }

@@ -2,7 +2,8 @@
 
 import * as React from "react";
 import { useTheme } from "next-themes";
-import { Sun, Moon, Laptop } from "lucide-react";
+import { motion } from "framer-motion";
+import { Sun, Moon } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 interface ThemeToggleProps {
@@ -10,7 +11,7 @@ interface ThemeToggleProps {
 }
 
 export function ThemeToggle({ className }: ThemeToggleProps) {
-  const { theme, setTheme } = useTheme();
+  const { resolvedTheme, setTheme } = useTheme();
   const [mounted, setMounted] = React.useState(false);
 
   React.useEffect(() => {
@@ -21,52 +22,46 @@ export function ThemeToggle({ className }: ThemeToggleProps) {
     return (
       <div
         className={cn(
-          "w-28 h-9 rounded-full bg-muted/40 animate-pulse border border-border/50",
+          "w-[74px] h-9 rounded-full vellum-inset-track animate-pulse",
           className
         )}
       />
     );
   }
 
-  const modes = [
-    { key: "light", label: "Light", icon: Sun },
-    { key: "dark", label: "Dark", icon: Moon },
-    { key: "system", label: "System", icon: Laptop },
-  ] as const;
+  const isDark = resolvedTheme === "dark";
 
   return (
-    <div
-      role="radiogroup"
-      aria-label="Select color theme"
+    <button
+      type="button"
+      role="switch"
+      aria-checked={isDark}
+      aria-label={isDark ? "Switch to light clay theme" : "Switch to dark glass theme"}
+      onClick={() => setTheme(isDark ? "light" : "dark")}
       className={cn(
-        "inline-flex items-center p-1 rounded-full border border-border/60 transition-all",
-        "bg-white/40 dark:bg-card/70 backdrop-blur-md shadow-sm dark:shadow-clay-card",
+        "relative inline-flex items-center w-[74px] h-9 p-1 rounded-full vellum-inset-track transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
         className
       )}
     >
-      {modes.map(({ key, label, icon: Icon }) => {
-        const isActive = theme === key;
-        return (
-          <button
-            key={key}
-            type="button"
-            role="radio"
-            aria-checked={isActive}
-            aria-label={`${label} theme`}
-            onClick={() => setTheme(key)}
-            className={cn(
-              "relative flex items-center justify-center p-1.5 px-2.5 rounded-full text-xs font-medium transition-all duration-200",
-              "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary",
-              isActive
-                ? "bg-primary text-primary-foreground shadow-sm dark:shadow-clay-btn scale-[1.02]"
-                : "text-muted-foreground hover:text-foreground hover:bg-black/5 dark:hover:bg-white/5"
-            )}
-          >
-            <Icon className="w-3.5 h-3.5 mr-1" />
-            <span>{label}</span>
-          </button>
-        );
-      })}
-    </div>
+      <span className="sr-only">Toggle light or dark theme</span>
+      <span className="flex items-center justify-between w-full px-1.5 text-muted-foreground">
+        <Sun className={cn("w-3.5 h-3.5 transition-colors", !isDark && "text-transparent")} />
+        <Moon className={cn("w-3.5 h-3.5 transition-colors", isDark && "text-transparent")} />
+      </span>
+      <motion.span
+        layout
+        transition={{ type: "spring", stiffness: 380, damping: 32 }}
+        className={cn(
+          "absolute top-1 w-7 h-7 rounded-full flex items-center justify-center vellum-cta",
+          isDark ? "left-[42px]" : "left-1"
+        )}
+      >
+        {isDark ? (
+          <Moon className="w-3.5 h-3.5" />
+        ) : (
+          <Sun className="w-3.5 h-3.5" />
+        )}
+      </motion.span>
+    </button>
   );
 }
